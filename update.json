@@ -4,8 +4,8 @@
   "minSdk": 26,
   "apkName": "carwithin-xniu-latest.apk",
   "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.16/carwithin-xniu-latest.apk",
-  "sha256": "304de72cd0f7b16c93b6462b2f2fc8d1aff6640f85a62345fa306917e2ffa62b",
-  "size": 18310018,
+  "sha256": "834581758da009b6f0fccf787f5a0b6125668509b338d4925af97fceb11437ec",
+  "size": 19366484,
   "releaseTag": "android-v0.6.16",
   "notes": "0.6.16：更新与下载切到 GitHub Pages（wilsonpan0505）；启动自动检查更新；5寸车型=手机热点(车机连手机WiFi)；U3=自动连车机热点。"
 }
