@@ -127,6 +127,7 @@ fetch('update.json',{cache:'no-store'}).then(r=>r.json()).then(j=>{
   document.getElementById('sha').textContent = j.sha256 || '—';
   document.getElementById('meta').textContent = j.apkName + ' · ' + (j.size?(j.size/1048576).toFixed(1)+' MB':'');
   document.getElementById('tag').textContent = 'v' + j.versionName;
+  if (j.apkUrl) document.getElementById('dl').href = j.apkUrl;
 }).catch(()=>{});
 </script>
 </body>
