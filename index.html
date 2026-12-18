@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarWithin X NIU · 下载与更新</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root{
+    --ink:#0b0710; --ink2:#120b1a; --panel:#1b1226; --line:#33244a;
+    --orange:#f29133; --green:#78eb28; --purple:#b286dc; --text:#efe7da; --muted:#a99db8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(900px 500px at 82% -8%, rgba(242,145,51,.18), transparent 60%),
+      radial-gradient(700px 420px at 0% 10%, rgba(120,235,40,.08), transparent 55%),
+      radial-gradient(600px 600px at 100% 100%, rgba(178,134,220,.14), transparent 60%),
+      var(--ink);
+    color:var(--text);
+    font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    line-height:1.65;
+    min-height:100vh;
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:40px 20px 72px}
+
+  /* header */
+  .hero{display:flex;align-items:center;gap:16px;margin-bottom:8px}
+  .logo{width:64px;height:64px;border-radius:18px;object-fit:cover;
+    box-shadow:0 10px 30px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06)}
+  .hero h1{font-size:26px;margin:0;letter-spacing:.5px;font-weight:800}
+  .hero .sub{margin:2px 0 0;color:var(--muted);font-size:13px;letter-spacing:.4px}
+  .tag{margin-left:auto;font-size:11px;letter-spacing:1px;color:#122;background:var(--green);
+    padding:5px 10px;border-radius:999px;font-weight:800;white-space:nowrap}
+
+  /* download card */
+  .card{background:linear-gradient(180deg,rgba(27,18,38,.92),rgba(18,11,26,.92));
+    border:1px solid var(--line);border-radius:22px;padding:24px;margin:18px 0;
+    box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .verline{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .ver{font-size:13px;letter-spacing:1px;color:var(--orange);font-weight:800}
+  .build{font-size:12px;color:var(--muted)}
+  .title{font-size:22px;font-weight:800;margin:6px 0 2px}
+  .meta{color:var(--muted);font-size:13px}
+  a.btn{display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;
+    background:linear-gradient(180deg,#ffb45c,#f29133);color:#1a0f00;font-weight:900;font-size:18px;
+    padding:16px;border-radius:16px;margin-top:18px;letter-spacing:.5px;
+    box-shadow:0 12px 26px rgba(242,145,51,.35)}
+  a.btn:active{transform:translateY(1px)}
+  a.ghost{display:inline-block;color:var(--purple);text-decoration:none;margin-top:12px;font-size:13px}
+
+  h2{font-size:15px;letter-spacing:.6px;color:var(--orange);margin:0 0 10px;text-transform:none}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid .card{margin:0}
+  @media(max-width:560px){.grid{grid-template-columns:1fr}}
+  ol,ul{margin:6px 0;padding-left:20px}
+  li{margin:4px 0}
+  code{background:#221734;padding:2px 7px;border-radius:7px;font-size:12.5px;word-break:break-all;color:#e7d9c6}
+  .muted{color:var(--muted);font-size:13px}
+  .pill{display:inline-block;font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:28px;letter-spacing:.4px}
+  a{color:var(--orange)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <img class="logo" src="icon.png" alt="CarWithin X NIU">
+    <div>
+      <h1>CarWithin X NIU</h1>
+      <p class="sub">小牛仪表投屏 · Android</p>
+    </div>
+    <span class="tag" id="tag">最新版</span>
+  </div>
+
+  <div class="card">
+    <div class="verline">
+      <span class="ver" id="ver">v—</span>
+      <span class="build" id="build">build —</span>
+    </div>
+    <div class="title">下载最新版 APK</div>
+    <div class="meta" id="meta">正在读取版本信息…</div>
+    <a class="btn" id="dl" href="carwithin-xniu-latest.apk" download>⬇ 下载 APK</a>
+    <a class="ghost" href="update.json">查看更新清单 update.json ↗</a>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>安装步骤</h2>
+      <ol>
+        <li>点「下载 APK」保存到手机</li>
+        <li>若提示"未知来源"，允许本次安装</li>
+        <li>打开 App，按连接向导操作</li>
+      </ol>
+      <p class="muted">Android 8.0+ · 首次打开会自动检查更新</p>
+    </div>
+    <div class="card">
+      <h2>支持车型</h2>
+      <ul>
+        <li>小牛 FX Pro / NX Pro 2025（5 寸）</li>
+        <li>小牛 NXT Ultra 2025（5 寸）</li>
+        <li>小牛 U3 Pro 2026（4.3 寸）</li>
+      </ul>
+      <p class="muted">车联：小米 CarWith / 百度 CarLife+</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>本版更新</h2>
+    <div id="notes" class="muted">—</div>
+  </div>
+
+  <div class="card">
+    <h2>校验</h2>
+    <div class="muted">SHA-256</div>
+    <code id="sha">—</code>
+  </div>
+
+  <p class="foot">CarWithin X NIU · 基于 CarWithin（xmz28）· 再开发 @wilsonpansys</p>
+</div>
+<script>
+fetch('update.json',{cache:'no-store'}).then(r=>r.json()).then(j=>{
+  document.getElementById('ver').textContent = 'v' + j.versionName;
+  document.getElementById('build').textContent = 'build ' + j.versionCode;
+  document.getElementById('notes').textContent = j.notes || '—';
+  document.getElementById('sha').textContent = j.sha256 || '—';
+  document.getElementById('meta').textContent = j.apkName + ' · ' + (j.size?(j.size/1048576).toFixed(1)+' MB':'');
+  document.getElementById('tag').textContent = 'v' + j.versionName;
+}).catch(()=>{});
+</script>
+</body>
+</html>

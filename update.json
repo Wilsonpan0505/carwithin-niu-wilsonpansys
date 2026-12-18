@@ -1,0 +1,10 @@
+{
+  "versionName": "0.6.15",
+  "versionCode": 34,
+  "minSdk": 26,
+  "apkName": "carwithin-xniu-latest.apk",
+  "sha256": "d9e8b4c56bd47465753922df601e23d88b9e268d541c9832437a7e1e851579e8",
+  "size": 18310018,
+  "releaseTag": "android-v0.6.15",
+  "notes": "0.6.15：每次打开 App 自动检查更新（发现新版弹窗→立即更新→下载/校验/安装）；含 0.6.14 的应用内检查更新、0.6.13 的 U3 自动连车机热点。"
+}
