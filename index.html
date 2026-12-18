@@ -50,6 +50,15 @@
   a.btn:active{transform:translateY(1px)}
   a.ghost{display:inline-block;color:var(--purple);text-decoration:none;margin-top:12px;font-size:13px}
 
+  .notice{background:linear-gradient(180deg,rgba(242,145,51,.14),rgba(27,18,38,.9));
+    border:1px solid #6b4b1f;border-radius:20px;padding:20px;margin:16px 0}
+  .notice .nt{font-size:16px;font-weight:800;color:var(--orange);margin-bottom:8px;letter-spacing:.4px}
+  .notice ol{margin:6px 0 12px;padding-left:20px}
+  .notice li{margin:4px 0}
+  a.btn2{display:inline-flex;align-items:center;gap:8px;text-decoration:none;
+    border:1px solid var(--orange);color:var(--orange);font-weight:800;font-size:14px;
+    padding:10px 16px;border-radius:12px}
+
   h2{font-size:15px;letter-spacing:.6px;color:var(--orange);margin:0 0 10px;text-transform:none}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .grid .card{margin:0}
@@ -83,6 +92,18 @@
     <div class="meta" id="meta">正在读取版本信息…</div>
     <a class="btn" id="dl" href="carwithin-xniu-latest.apk" download>⬇ 下载 APK</a>
     <a class="ghost" href="update.json">查看更新清单 update.json ↗</a>
+  </div>
+
+  <div class="notice">
+    <div class="nt">📢 遇到问题？请按流程反馈</div>
+    <ol>
+      <li>先升级到<strong>最新版</strong>（很多问题新版已修复）。</li>
+      <li>App 内「设置与帮助 → 遇到问题 · 导出诊断日志」，生成一个 <code>.txt</code>。</li>
+      <li>把 <code>.txt</code> 发到 <a href="mailto:1650091698@qq.com">1650091698@qq.com</a>，或提交到 GitHub Issues。</li>
+    </ol>
+    <a class="btn2" target="_blank" rel="noopener"
+       href="https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/issues">🐞 打开 GitHub Issues 反馈</a>
+    <p class="muted" style="margin:10px 0 0">反馈请注明：<strong>车型</strong>、<strong>App 版本</strong>、能否连上、报什么错（附日志最好）。</p>
   </div>
 
   <div class="grid">
