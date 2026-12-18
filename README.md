@@ -12,16 +12,16 @@
 - 最新 APK：见 [Releases](https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases)
 - 支持 Android 8.0+
 
-## 支持车型
+## 支持车型 / 验证状态
 
-| 车型 | 屏幕 | 连接方式 |
-|---|---|---|
-| 小牛 FX Pro 2025 | 5" | 手机热点（车机连手机 WiFi） |
-| 小牛 NX Pro 2025 | 5" | 手机热点（车机连手机 WiFi） |
-| 小牛 NXT Ultra 2025 | 5" | 手机热点（车机连手机 WiFi） |
-| 小牛 U3 Pro 2026 | 4.3" | 自动连车机热点 |
+**2025 款 5 寸仪表（车机连手机 WiFi，同一类）：**
+- ✅ **FX Pro 2025**（已验证）
+- ✅ **NXT Ultra 2025**（已验证）
+- ⚠️ NX Pro 2025 及同类：原理相同，需自测
 
-车联组件：小米 CarWith / 百度 CarLife+
+**小牛 U3 Pro 2026（4.3"）**：自动连车机热点，需自测
+
+> ⚠️ 目前仅 **FX Pro / NXT Ultra + 小米手机** 实测通过；其他机型请自行测试，**不保证可用**。车联组件：小米 CarWith / 百度 CarLife+。
 
 ## 功能
 
