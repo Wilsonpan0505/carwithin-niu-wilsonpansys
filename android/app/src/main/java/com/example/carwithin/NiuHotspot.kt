@@ -23,6 +23,7 @@ internal class NiuHotspot(
     private val onReady: (ssid: String, password: String) -> Unit,
     private val onLog: (String) -> Unit,
     private val onFailed: (String) -> Unit,
+    private val onStopped: () -> Unit = {},
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
@@ -62,6 +63,7 @@ internal class NiuHotspot(
             reservation = null
             ssid = null
             password = null
+            onStopped()
         }
 
         override fun onFailed(reason: Int) {

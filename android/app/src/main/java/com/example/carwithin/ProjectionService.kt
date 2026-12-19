@@ -383,6 +383,8 @@ class ProjectionService : Service() {
     internal val niuBleScanner by lazy { NiuBleLink.Scanner(this) }
     private var niuBleLink: NiuBleLink? = null
     private var niuHotspot: NiuHotspot? = null
+    private var hotspotRecovery = 0
+    private var lastHotspotRecoveryMs = 0L
     private var niuHost: String? = null
     /** Active WifiNetworkSpecifier callback while auto-joining the U3 dashboard hotspot. */
     private var niuDirectWifiCallback: ConnectivityManager.NetworkCallback? = null
@@ -1143,9 +1145,44 @@ class ProjectionService : Service() {
                     }
                 }
             },
+            onStopped = { main.post { recoverNiuHotspotAfterStop() } },
         )
         niuHotspot = hotspot
         hotspot.start()
+    }
+
+    /**
+     * The OS (vivo/MIUI strict background policy, or Jovi/another app taking the
+     * Wi-Fi channel) can stop our LocalOnlyHotspot mid-cast; the instrument then
+     * loses Wi-Fi and TCP dies ("8 秒无 06 09 心跳"). Rebuild + re-provision
+     * automatically, with a small retry budget so we don't loop forever.
+     */
+    private fun recoverNiuHotspotAfterStop() {
+        if (state.value.exiting) return
+        val model = state.value.model
+        if (!model.usesReverseAp || model.usesDashboardInstrumentWifi) return
+        val now = System.currentTimeMillis()
+        if (now - lastHotspotRecoveryMs > 60_000) hotspotRecovery = 0
+        lastHotspotRecoveryMs = now
+        if (hotspotRecovery >= 3) {
+            record("热点被系统反复停止，停止自动重建；请允许 App 后台运行 / 关闭省电")
+            stopOutput("系统频繁停止手机热点")
+            mutableState.update {
+                it.copy(connecting = false, connected = false,
+                    niuFailure = "系统频繁停止手机热点：请允许 App 后台运行、关闭省电/受限启动后重试")
+            }
+            return
+        }
+        hotspotRecovery++
+        record("热点被系统停止：自动重建并重新配网（第 ${hotspotRecovery}/3 次）")
+        mutableState.update { it.copy(connection = "热点被系统停止，正在自动重建…") }
+        main.postDelayed({
+            if (state.value.exiting) return@postDelayed
+            niuHotspot?.close()
+            niuHotspot = null
+            stopOutput()
+            connectNiuReverseAp()
+        }, 800)
     }
 
     /** Runs once the system hotspot has handed out its SSID and passphrase. */
