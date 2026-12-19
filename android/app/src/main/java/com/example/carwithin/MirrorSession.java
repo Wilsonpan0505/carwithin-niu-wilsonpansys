@@ -264,8 +264,16 @@ public final class MirrorSession {
                 if(kove!=null) kove.tick(now);
                 if(thinker!=null) thinker.checkHealth();
                 if(sq!=null) sq.checkHealth();
-                if((kcpRef==null || kcpRef.waitSnd()<256) && inFlight.size()<2 && FramePacing.shouldSubmit(now,nextFrame,lastSubmittedAt,source.hasFreshFrame(),profile.fps())) {
-                    if(now>=nextSync) {Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);nextSync=now+syncInterval;}
+                boolean freshFrame=source.hasFreshFrame();
+                // NIU panels: de-duplicate a static picture (don't re-encode/send the same
+                // frame at full cadence) but refresh it with a keyframe at most every 5s so
+                // the instrument never sits on stale P-frames and times out.
+                boolean dueSubmit=(kcpRef==null || kcpRef.waitSnd()<256) && inFlight.size()<2 &&
+                    (niuSession!=null
+                        ? (now>=nextFrame && (freshFrame || lastSubmittedAt<0 || now-lastSubmittedAt>=5000))
+                        : FramePacing.shouldSubmit(now,nextFrame,lastSubmittedAt,freshFrame,profile.fps()));
+                if(dueSubmit) {
+                    if(now>=nextSync || (niuSession!=null && !freshFrame)) {Bundle b=new Bundle();b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);codec.setParameters(b);nextSync=now+syncInterval;}
                     long drawStartedNs=SystemClock.elapsedRealtimeNanos();
                     int input=source.draw(canvas,paint,submitted)?(gpu!=null?0:codec.dequeueInputBuffer(0)):-1;
                     if(input>=0) {

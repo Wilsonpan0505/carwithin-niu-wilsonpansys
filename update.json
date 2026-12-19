@@ -1,11 +1,11 @@
 {
-  "versionName": "0.6.18",
-  "versionCode": 37,
+  "versionName": "0.6.19",
+  "versionCode": 38,
   "minSdk": 26,
   "apkName": "carwithin-xniu-latest.apk",
-  "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.18/carwithin-xniu-latest.apk",
-  "sha256": "6118c28b90c9f98601e13cf8dfc2c927f10484628f7fc2b0ef4b990260dd93e2",
-  "size": 18310038,
-  "releaseTag": "android-v0.6.18",
-  "notes": "0.6.18：热点被系统停止(vivo/MIUI)时自动重建+重推配网+重连 TCP（3次/60s退避），减少“热点已停止→8秒无心跳断开”。请从下载页重装并核对 sha256；画布回退问题在 0.6.6+ 已修，若仍出现说明装的是旧包。"
+  "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.19/carwithin-xniu-latest.apk",
+  "sha256": "74042d40a9cdb82a47c889602af52bbcc826fe002ccac55101072e531c1aa2d3",
+  "size": 18310042,
+  "releaseTag": "android-v0.6.19",
+  "notes": "0.6.19：静止去重+每5s补IDR；解码积压复位等下一个IDR；TCP写入阻塞>3s判定发送积压/停滞并重连；含 0.6.18 热点被停自动重建。参数保持 800×336/15/1M。"
 }

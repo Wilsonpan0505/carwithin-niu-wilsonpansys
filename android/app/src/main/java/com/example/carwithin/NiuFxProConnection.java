@@ -38,6 +38,8 @@ final class NiuFxProConnection implements AutoCloseable {
     private volatile boolean sessionStarted;
     private volatile int statusCount;
     private volatile long lastStatusNanos = System.nanoTime();
+    /** >0 while a TCP write is in flight; the watchdog treats a 3s stall as a dead/weak link. */
+    private volatile long writeStartedNanos = 0L;
     private volatile boolean transportReported;
     private volatile Inet4Address discovered;
     private final Object writeLock = new Object();
@@ -347,8 +349,13 @@ final class NiuFxProConnection implements AutoCloseable {
         }
         synchronized (writeLock) {
             if (closed || closing) throw new IOException("小牛 TCP 通道已关闭");
-            NiuFxProProtocol.sendUnit(current, annexB, System.currentTimeMillis() / 1000);
-            current.flush();
+            writeStartedNanos = System.nanoTime();
+            try {
+                NiuFxProProtocol.sendUnit(current, annexB, System.currentTimeMillis() / 1000);
+                current.flush();
+            } finally {
+                writeStartedNanos = 0L;
+            }
         }
     }
 
@@ -366,6 +373,12 @@ final class NiuFxProConnection implements AutoCloseable {
             while (!closed && !closing && socket == source) {
                 sleep(1000);
                 if (closed || closing || socket != source) return;
+                long writeStart = writeStartedNanos;
+                if (writeStart != 0L && System.nanoTime() - writeStart > TimeUnit.SECONDS.toNanos(3)) {
+                    reportTransportLost("TCP 发送积压/停滞（Wi-Fi 链路弱）");
+                    shutdownSocket();
+                    return;
+                }
                 if (System.nanoTime() - lastStatusNanos > TimeUnit.SECONDS.toNanos(8)) {
                     reportTransportLost("仪表 Wi-Fi 已断开（8 秒无 06 09 心跳）");
                     return;

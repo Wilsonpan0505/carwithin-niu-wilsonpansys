@@ -40,6 +40,8 @@ public final class H264Decoder {
     private MediaCodec.BufferInfo bufferInfo;
     private boolean started;
     private boolean released;
+    /** Set after an input-buffer backlog reset: skip non-IDR frames until the next keyframe. */
+    private boolean waitingForKey;
     private int width;
     private int height;
 
@@ -103,6 +105,12 @@ public final class H264Decoder {
             return;
         }
         try {
+            if (waitingForKey) {
+                if (!containsIdr(data, offset, length)) {
+                    return;
+                }
+                waitingForKey = false;
+            }
             if (!started) {
                 if (!scanConfig(data, offset, length)) {
                     return; // 还没拿到 SPS/PPS：先丢帧
@@ -112,6 +120,9 @@ public final class H264Decoder {
                 }
             }
             queue(data, offset, length, ptsUs);
+            if (codec == null) {
+                return; // backlog reset: waiting for the next IDR
+            }
             drain();
         } catch (Throwable t) {
             listener.onDecoderError("解码异常：" + t);
@@ -194,7 +205,10 @@ public final class H264Decoder {
             index = codec.dequeueInputBuffer(40000);
         }
         if (index < 0) {
-            throw new IllegalStateException("解码器输入缓冲区超时");
+            // Decoder input queue is backed up (weak Wi-Fi or a slow device). Reset the
+            // decode chain and wait for the next IDR instead of killing the whole session.
+            resetForBacklog();
+            return;
         }
         ByteBuffer in = codec.getInputBuffer(index);
         if (in == null || in.capacity() < len) {
@@ -203,6 +217,37 @@ public final class H264Decoder {
         in.clear();
         in.put(data, off, len);
         codec.queueInputBuffer(index, 0, len, ptsUs, 0);
+    }
+
+    /** Backlog: drop the codec, keep SPS/PPS, and resume only on the next keyframe. */
+    private void resetForBacklog() {
+        if (codec != null) {
+            try { codec.stop(); } catch (Throwable ignored) {}
+            try { codec.release(); } catch (Throwable ignored) {}
+            codec = null;
+        }
+        started = false;
+        waitingForKey = true;
+        lastRenderNs = 0;
+        bufferInfo = null;
+    }
+
+    private static boolean containsIdr(byte[] b, int off, int len) {
+        int end = off + len - 4;
+        for (int i = off; i < end; i++) {
+            int nalStart;
+            if (b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1) {
+                nalStart = i + 3;
+            } else if (b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 0 && b[i + 3] == 1) {
+                nalStart = i + 4;
+            } else {
+                continue;
+            }
+            if (nalStart < off + len && (b[nalStart] & 0x1F) == 5) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void drain() {
@@ -397,6 +442,7 @@ public final class H264Decoder {
         vXMap = null;
         lastRenderNs = 0;
         started = false;
+        waitingForKey = false;
         if (codec != null) {
             try {
                 codec.stop();
