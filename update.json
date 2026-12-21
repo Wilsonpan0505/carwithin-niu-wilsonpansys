@@ -1,11 +1,11 @@
 {
-  "versionName": "0.6.21",
-  "versionCode": 40,
+  "versionName": "0.6.22",
+  "versionCode": 41,
   "minSdk": 26,
-  "apkName": "CarWithinXNIU-0.6.21-debug.apk",
-  "apkUrl": "https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases/download/v0.6.21/CarWithinXNIU-0.6.21-debug.apk",
-  "sha256": "75767c62cf397c15310c2db40f9041f48b1d908f2d482aea17dc3ced5fd3e6fb",
+  "apkName": "CarWithinXNIU-0.6.22-debug.apk",
+  "apkUrl": "https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases/download/v0.6.22/CarWithinXNIU-0.6.22-debug.apk",
+  "sha256": "fb9ad9f89b37ab77dd34300e4339d690ba9bb150eec9b1ff0eb78b365deb1d48",
   "size": 18359194,
-  "releaseTag": "v0.6.21",
-  "notes": "0.6.21：车型显示改为 sku_name 型号优先、scooter_name 昵称副标题；下拉和选中卡片显示云端 index_scooter_img 车辆照片；小牛画质三档 15fps/1Mbps、30fps/4Mbps、60fps/6Mbps；保留 0.6.20 的账号车辆过滤、Wi-Fi/蓝牙能力校验、大帧保护、3秒心跳与 token 刷新。下载已切到 Gitee 国内发行版。"
+  "releaseTag": "v0.6.22",
+  "notes": "0.6.22：默认画质改为 15fps/1Mbps（仍可在设置切换 30fps/4Mbps、60fps/6Mbps）；保留车型型号优先、云端车辆照片、账号车辆过滤、Wi-Fi/蓝牙能力校验、大帧保护、3秒心跳与 token 刷新。下载走 Gitee 国内发行版。"
 }

@@ -21,7 +21,7 @@ internal enum class NiuQualityTier(
     companion object {
         fun fromStored(value: String?, legacyHighQuality: Boolean): NiuQualityTier =
             entries.firstOrNull { it.name == value }
-                ?: if (legacyHighQuality) HIGH else BALANCED
+                ?: if (legacyHighQuality) HIGH else LOW
     }
 }
 

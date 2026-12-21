@@ -198,7 +198,7 @@ internal data class ProjectionState(
     /** Video frame trailer CRC (true) or 00 00 (false) — a firmware dialect switch. */
     val niuVideoCrc: Boolean = true,
     /** 15 / 30 / 60 fps quality tier for the supported 2025 NIU family. */
-    val niuQualityTier: NiuQualityTier = NiuQualityTier.BALANCED,
+    val niuQualityTier: NiuQualityTier = NiuQualityTier.LOW,
     /** Custom NIU model size/rate (used when model == NIU_CUSTOM). */
     val customWidth: Int = 800,
     val customHeight: Int = 336,

@@ -54,7 +54,7 @@ class NiuVehicleCapabilityTest {
         assertEquals(60, NiuQualityTier.HIGH.fps)
         assertEquals(6_000_000, NiuQualityTier.HIGH.bitrate)
         assertEquals(NiuQualityTier.HIGH, NiuQualityTier.fromStored(null, true))
-        assertEquals(NiuQualityTier.BALANCED, NiuQualityTier.fromStored(null, false))
+        assertEquals(NiuQualityTier.LOW, NiuQualityTier.fromStored(null, false))
     }
 
     @Test
