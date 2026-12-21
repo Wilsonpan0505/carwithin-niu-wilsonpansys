@@ -120,7 +120,7 @@ internal fun resolveNiuDashboardStatus(
     if (state.niuBleDevice == null) return NiuDashboardStatus(
         NiuDashboardPhase.NEEDS_DEVICE,
         "连接你的仪表",
-        "给 FX Pro 通电，把手机靠近仪表，再搜索 NIU Link。",
+        "给仪表通电，把手机靠近仪表，再搜索 NIU Link。",
     )
     return NiuDashboardStatus(
         NiuDashboardPhase.READY_TO_CONNECT,

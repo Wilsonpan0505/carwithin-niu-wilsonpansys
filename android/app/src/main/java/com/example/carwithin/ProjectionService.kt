@@ -428,7 +428,7 @@ class ProjectionService : Service() {
             if (intent?.action != ACTION_NIU_AUTO) return
             val model = state.value.model
             if (!model.usesReverseAp) {
-                record("调试触发：当前型号不是小牛 FX Pro")
+                record("调试触发：当前型号不是小牛 Wi-Fi 车型")
                 return
             }
             record("调试触发：开始小牛配网")
@@ -568,7 +568,7 @@ class ProjectionService : Service() {
                 // broadcasts to runtime receivers.
                 record("调试触发：开始小牛配网")
                 if (state.value.model.usesReverseAp) connectInstrumentAp()
-                else record("调试触发：当前型号不是小牛 FX Pro")
+                else record("调试触发：当前型号不是小牛 Wi-Fi 车型")
             }
         }
         return START_NOT_STICKY
@@ -1684,7 +1684,7 @@ class ProjectionService : Service() {
         mutableState.update {
             it.copy(connected = true, connecting = false, connection = "小牛热点 · $iface ${local.hostAddress}，$detail")
         }
-        record("小牛 FX Pro 热路由：$iface ${local.hostAddress}，$detail")
+        record("小牛 Wi-Fi 热路由：$iface ${local.hostAddress}，$detail")
         return true
     }
 
