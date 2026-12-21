@@ -39,8 +39,22 @@ class NiuVehicleCapabilityTest {
             kind = kind,
         )
         assertTrue(option.supported)
+        assertEquals("FX 顶配版 电光蓝", option.displayName)
+        assertEquals("交警蜀黍的最愛", option.nickname)
         assertNull(NiuVehiclePolicy.preflightMessage(option))
         assertTrue(NiuVehiclePolicy.panelMatches(InstrumentModel.NIU_FXPRO, "800x480"))
+    }
+
+    @Test
+    fun qualityTiersKeepThreeExplicitSteps() {
+        assertEquals(15, NiuQualityTier.LOW.fps)
+        assertEquals(1_000_000, NiuQualityTier.LOW.bitrate)
+        assertEquals(30, NiuQualityTier.BALANCED.fps)
+        assertEquals(4_000_000, NiuQualityTier.BALANCED.bitrate)
+        assertEquals(60, NiuQualityTier.HIGH.fps)
+        assertEquals(6_000_000, NiuQualityTier.HIGH.bitrate)
+        assertEquals(NiuQualityTier.HIGH, NiuQualityTier.fromStored(null, true))
+        assertEquals(NiuQualityTier.BALANCED, NiuQualityTier.fromStored(null, false))
     }
 
     @Test

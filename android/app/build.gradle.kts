@@ -13,8 +13,8 @@ android {
         applicationId = "com.wilson.niufx"
         minSdk = 26
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.6.20"
+        versionCode = 40
+        versionName = "0.6.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

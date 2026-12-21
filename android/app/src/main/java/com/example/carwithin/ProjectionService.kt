@@ -197,8 +197,8 @@ internal data class ProjectionState(
     val autoEnterCarLife: Boolean = true,
     /** Video frame trailer CRC (true) or 00 00 (false) — a firmware dialect switch. */
     val niuVideoCrc: Boolean = true,
-    /** 30 fps / 4 Mbps balanced default vs 60 fps / 6 Mbps high-quality NIU tier. */
-    val niuHighQuality: Boolean = false,
+    /** 15 / 30 / 60 fps quality tier for the supported 2025 NIU family. */
+    val niuQualityTier: NiuQualityTier = NiuQualityTier.BALANCED,
     /** Custom NIU model size/rate (used when model == NIU_CUSTOM). */
     val customWidth: Int = 800,
     val customHeight: Int = 336,
@@ -477,7 +477,10 @@ class ProjectionService : Service() {
                 carLifeSpeakerOutput = settings.getBoolean("carlife_speaker_output", true),
                 autoEnterCarLife = settings.getBoolean("auto_enter_carlife", true),
                 niuVideoCrc = settings.getBoolean("niu_video_crc", true),
-                niuHighQuality = settings.getBoolean("niu_high_quality", false),
+                niuQualityTier = NiuQualityTier.fromStored(
+                    settings.getString("niu_quality_tier", null),
+                    settings.getBoolean("niu_high_quality", false),
+                ),
                 customWidth = settings.getInt("niu_custom_w", 800),
                 customHeight = settings.getInt("niu_custom_h", 336),
                 customFps = settings.getInt("niu_custom_fps", 30),
@@ -827,6 +830,7 @@ class ProjectionService : Service() {
                     model = model,
                     kind = NiuVehiclePolicy.classify(features),
                     deviceVersion = detail?.deviceVersion,
+                    imageUrl = detail?.imageUrl ?: vehicle.imageUrl,
                 )
             }
             main.post {
@@ -1433,6 +1437,7 @@ class ProjectionService : Service() {
                             features = match.features,
                             model = model,
                             kind = NiuVehiclePolicy.classify(match.features),
+                            imageUrl = match.imageUrl ?: match.vehicle?.imageUrl,
                         )
                     }
                     if (option == null) {
@@ -1496,8 +1501,9 @@ class ProjectionService : Service() {
     private fun niuEffectiveProfile(model: InstrumentModel): StreamProfile? {
         val base = model.profile ?: return null
         if (model != InstrumentModel.NIU_CUSTOM) {
-            if (state.value.niuHighQuality && model in NiuVehiclePolicy.supportedModels) {
-                return StreamProfile(800, 336, 60, 6_000_000, 0, StreamProfile.Scale.FIT,
+            if (model in NiuVehiclePolicy.supportedModels) {
+                val tier = state.value.niuQualityTier
+                return StreamProfile(800, 336, tier.fps, tier.bitrate, 0, StreamProfile.Scale.FIT,
                     StreamProfile.Codec.H264, 80, StreamProfile.Transport.NIU_FXPRO_TCP)
             }
             return base
@@ -1750,10 +1756,13 @@ class ProjectionService : Service() {
         record("视频帧 CRC：${if (enabled) "真校验" else "填 00（兼容旧固件）"}")
     }
 
-    internal fun setNiuHighQuality(enabled: Boolean) {
-        settings.edit().putBoolean("niu_high_quality", enabled).apply()
-        mutableState.update { it.copy(niuHighQuality = enabled) }
-        record("小牛画质档：${if (enabled) "高清 60fps / 6Mbps" else "均衡 30fps / 4Mbps"}")
+    internal fun setNiuQualityTier(tier: NiuQualityTier) {
+        settings.edit()
+            .putString("niu_quality_tier", tier.name)
+            .putBoolean("niu_high_quality", tier == NiuQualityTier.HIGH)
+            .apply()
+        mutableState.update { it.copy(niuQualityTier = tier) }
+        record("小牛画质档：${tier.title}")
     }
 
     internal fun setNiuCustom(width: Int, height: Int, fps: Int, bitrate: Int) {

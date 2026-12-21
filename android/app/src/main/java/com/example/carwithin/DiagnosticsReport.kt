@@ -54,7 +54,7 @@ internal object DiagnosticsReport {
             appendLine("输出会话：${if (state.outputRunning) "运行" else "停止"}"
                 + " / 占位：${if (state.standby) "是" else "否"}"
                 + " / 测试图：${if (state.testPattern) "是" else "否"}")
-            appendLine("小牛画质档：${if (state.niuHighQuality) "高清 60fps/6Mbps" else "均衡 30fps/4Mbps"}")
+            appendLine("小牛画质档：${state.niuQualityTier.title}")
             appendLine("画布请求：${state.resolvedCanvasWidth}×${state.resolvedCanvasHeight}")
             appendLine("画布路径：${state.canvasPath.ifBlank { "无" }}")
             appendLine("画布详情：${state.canvasDetail.ifBlank { "无" }}")
@@ -69,6 +69,7 @@ internal object DiagnosticsReport {
                 state.niuVehicles.forEach { vehicle ->
                     appendLine("  - ${vehicle.displayName} · ${vehicle.shortSn}")
                     appendLine("    SKU=${vehicle.sku.ifBlank { "未知" }} / 面板=${vehicle.panel ?: "未知"} / 方式=${vehicle.kind}")
+                    appendLine("    照片=${vehicle.imageUrl ?: "无"}")
                     appendLine("    能力=" + vehicle.features.entries.joinToString(",") { "${it.key}=${it.value}" })
                     appendLine("    支持=${vehicle.supported} / 状态=${vehicle.statusLabel}")
                 }

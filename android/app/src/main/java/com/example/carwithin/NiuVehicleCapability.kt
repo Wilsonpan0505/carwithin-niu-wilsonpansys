@@ -9,6 +9,22 @@ internal enum class NiuProjectionKind {
     UNKNOWN,
 }
 
+internal enum class NiuQualityTier(
+    val fps: Int,
+    val bitrate: Int,
+    val title: String,
+) {
+    LOW(15, 1_000_000, "省流 15fps/1Mbps"),
+    BALANCED(30, 4_000_000, "均衡 30fps/4Mbps"),
+    HIGH(60, 6_000_000, "高清 60fps/6Mbps");
+
+    companion object {
+        fun fromStored(value: String?, legacyHighQuality: Boolean): NiuQualityTier =
+            entries.firstOrNull { it.name == value }
+                ?: if (legacyHighQuality) HIGH else BALANCED
+    }
+}
+
 /**
  * One vehicle read from the rider's own NIU cloud account.  The SKU comes from
  * `v5/scooter/list` (`sku_name`); the capability flags and panel size come from
@@ -23,6 +39,7 @@ internal data class NiuVehicleOption(
     val model: InstrumentModel?,
     val kind: NiuProjectionKind,
     val deviceVersion: String? = null,
+    val imageUrl: String? = null,
 ) {
     val phoneHotspotAllowed: Boolean
         get() = model != null && kind == NiuProjectionKind.PHONE_WIFI &&
@@ -32,7 +49,10 @@ internal data class NiuVehicleOption(
         get() = phoneHotspotAllowed && model in NiuVehiclePolicy.supportedModels
 
     val displayName: String
-        get() = if (sku.isBlank() || name == sku) name else "$name · $sku"
+        get() = sku.ifBlank { name }
+
+    val nickname: String
+        get() = name.takeIf { it.isNotBlank() && it != displayName }.orEmpty()
 
     val shortSn: String
         get() = if (sn.length > 4) "SN …${sn.takeLast(4)}" else "SN …"

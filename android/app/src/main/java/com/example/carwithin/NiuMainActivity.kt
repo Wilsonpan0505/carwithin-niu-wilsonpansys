@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -78,10 +80,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +97,10 @@ import androidx.core.content.ContextCompat
 import com.example.carwithin.ui.theme.CarWithinTheme
 import com.example.carwithin.ui.theme.NiuColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URL
 
 /**
  * NIU-only entry point. The generic CarWithin engine is reused, but the
@@ -480,7 +487,12 @@ class NiuMainActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("车型：${state.niuSelectedVehicle?.displayName ?: state.model.title}")
+                Column {
+                    Text("车型：${state.niuSelectedVehicle?.displayName ?: state.model.title}")
+                    state.niuSelectedVehicle?.nickname?.takeIf { it.isNotBlank() }?.let {
+                        Text("昵称：$it", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 Text("更换 ▼")
             }
@@ -489,10 +501,11 @@ class NiuMainActivity : ComponentActivity() {
                     state.niuVehicles.forEach { option ->
                         DropdownMenuItem(
                             enabled = option.supported,
+                            leadingIcon = { NiuVehicleThumbnail(option.imageUrl) },
                             text = {
                                 Column {
                                     Text(option.displayName, fontWeight = FontWeight.SemiBold)
-                                    Text("${option.statusLabel} · ${option.shortSn}",
+                                    Text("${option.nickname.ifBlank { "未命名" }} · ${option.statusLabel} · ${option.shortSn}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -534,6 +547,69 @@ class NiuMainActivity : ComponentActivity() {
                 style = MaterialTheme.typography.bodySmall,
                 color = if (state.niuVehicles.any { it.supported }) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.error)
+        }
+    }
+
+    @Composable
+    private fun NiuVehicleThumbnail(url: String?, size: Int = 48) {
+        var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(url) {
+            bitmap = if (url.isNullOrBlank()) {
+                null
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        URL(url).openStream().use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
+                }
+            }
+        }
+        Surface(
+            modifier = Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            val image = bitmap
+            if (image != null) {
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = "车辆照片",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("NIU", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NiuSelectedVehicleCard(vehicle: NiuVehicleOption) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Row(
+                Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NiuVehicleThumbnail(vehicle.imageUrl, 64)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(vehicle.displayName, style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                    if (vehicle.nickname.isNotBlank()) {
+                        Text("昵称：${vehicle.nickname}", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(vehicle.statusLabel, style = MaterialTheme.typography.labelMedium,
+                        color = if (vehicle.supported) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 
@@ -902,6 +978,7 @@ class NiuMainActivity : ComponentActivity() {
 
                 if (!state.outputRunning && !state.connecting && !state.exiting) {
                     NiuModelPicker(state, service) { service?.selectModel(it) }
+                    state.niuSelectedVehicle?.let { NiuSelectedVehicleCard(it) }
                     state.niuSelectedVehicle?.takeIf { !it.supported }?.let { vehicle ->
                         Surface(color = MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1152,21 +1229,27 @@ class NiuMainActivity : ComponentActivity() {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (state.model in NiuVehiclePolicy.supportedModels) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(
-                                    onClick = { service?.setNiuHighQuality(false) },
-                                    enabled = state.niuHighQuality,
+                                    onClick = { service?.setNiuQualityTier(NiuQualityTier.LOW) },
+                                    enabled = state.niuQualityTier != NiuQualityTier.LOW,
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                ) { Text("均衡 30fps/4Mbps") }
+                                ) { Text("15/1") }
                                 OutlinedButton(
-                                    onClick = { service?.setNiuHighQuality(true) },
-                                    enabled = !state.niuHighQuality,
+                                    onClick = { service?.setNiuQualityTier(NiuQualityTier.BALANCED) },
+                                    enabled = state.niuQualityTier != NiuQualityTier.BALANCED,
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                ) { Text("高清 60fps/6Mbps") }
+                                ) { Text("30/4") }
+                                OutlinedButton(
+                                    onClick = { service?.setNiuQualityTier(NiuQualityTier.HIGH) },
+                                    enabled = state.niuQualityTier != NiuQualityTier.HIGH,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) { Text("60/6") }
                             }
-                            Text("先试均衡档；画面稳定再切高清。高清档会自动启用大帧保护，弱网时仍建议回均衡。",
+                            Text("三档：15fps/1Mbps、30fps/4Mbps、60fps/6Mbps；先试 30/4，稳定再切 60/6，弱网回 15/1。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

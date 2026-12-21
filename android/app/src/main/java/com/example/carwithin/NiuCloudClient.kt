@@ -208,14 +208,20 @@ internal object NiuCloudClient {
 
     // ---- Multi-vehicle support -------------------------------------------------
 
-    data class BoundVehicle(val sn: String, val name: String, val model: String) {
-        fun label(): String = if (model.isBlank() || name == model) name else "$name · $model"
+    data class BoundVehicle(
+        val sn: String,
+        val name: String,
+        val model: String,
+        val imageUrl: String? = null,
+    ) {
+        fun label(): String = if (model.isBlank() || name == model) name else "$model · $name"
     }
 
     data class VehicleDetail(
         val panel: String?,
         val features: Map<String, Boolean>,
         val deviceVersion: String?,
+        val imageUrl: String? = null,
     )
 
     /** Key + which bound vehicle (and its panel size) the connected MAC maps to. */
@@ -224,6 +230,7 @@ internal object NiuCloudClient {
         val vehicle: BoundVehicle?,
         val panel: String?,
         val features: Map<String, Boolean> = emptyMap(),
+        val imageUrl: String? = null,
     )
 
     fun fetchBoundVehicles(token: String): Result<List<BoundVehicle>> = runCatching {
@@ -244,7 +251,15 @@ internal object NiuCloudClient {
                     item, "sku_name", "skuName", "model", "vehicleModel", "vehicleType",
                     "seriesName", "product_type", "productType",
                 ).orEmpty()
-                add(BoundVehicle(sn, name, model))
+                add(BoundVehicle(
+                    sn = sn,
+                    name = name,
+                    model = model,
+                    imageUrl = firstNonBlank(
+                        item, "index_scooter_img", "list_scooter_img",
+                        "index_scooter_img_dark", "list_scooter_img_dark",
+                    ),
+                ))
             }
         }.distinctBy { it.sn }
     }
@@ -266,6 +281,7 @@ internal object NiuCloudClient {
             panel = findScreenResolution(root),
             features = parseProjectionFeatures(root),
             deviceVersion = findString(root, "device_version") ?: findString(root, "deviceVersion"),
+            imageUrl = findString(root, "index_scooter_img") ?: findString(root, "list_scooter_img"),
         )
     }
 
@@ -279,6 +295,7 @@ internal object NiuCloudClient {
         var vehicle: BoundVehicle? = null
         var panel: String? = null
         var features: Map<String, Boolean> = emptyMap()
+        var imageUrl: String? = null
         val bound = fetchBoundVehicles(token).getOrNull().orEmpty()
         for (candidate in bound) {
             val bySn = fetchBleSecretBySn(token, candidate.sn).getOrNull() ?: continue
@@ -288,13 +305,14 @@ internal object NiuCloudClient {
                 fetchVehicleDetail(token, candidate.sn).getOrNull()?.let { detail ->
                     panel = detail.panel
                     features = detail.features
+                    imageUrl = detail.imageUrl
                 }
                 if (secret == null) secret = bySn
                 break
             }
         }
         val finalSecret = secret ?: throw IllegalStateException("云端未返回该车密钥")
-        VehicleMatch(finalSecret, vehicle, panel, features)
+        VehicleMatch(finalSecret, vehicle, panel, features, imageUrl)
     }
 
     private val featureTypes = mapOf(
