@@ -2,10 +2,10 @@
   "versionName": "0.6.21",
   "versionCode": 40,
   "minSdk": 26,
-  "apkName": "carwithin-xniu-latest.apk",
-  "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.21/carwithin-xniu-latest.apk",
+  "apkName": "CarWithinXNIU-0.6.21-debug.apk",
+  "apkUrl": "https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases/download/v0.6.21/CarWithinXNIU-0.6.21-debug.apk",
   "sha256": "75767c62cf397c15310c2db40f9041f48b1d908f2d482aea17dc3ced5fd3e6fb",
   "size": 18359194,
-  "releaseTag": "android-v0.6.21",
-  "notes": "0.6.21：车型显示改为 sku_name 型号优先、scooter_name 昵称副标题；下拉和选中卡片显示云端 index_scooter_img 车辆照片；小牛画质三档 15fps/1Mbps、30fps/4Mbps、60fps/6Mbps；保留 0.6.20 的账号车辆过滤、Wi-Fi/蓝牙能力校验、大帧保护、3秒心跳与 token 刷新。"
+  "releaseTag": "v0.6.21",
+  "notes": "0.6.21：车型显示改为 sku_name 型号优先、scooter_name 昵称副标题；下拉和选中卡片显示云端 index_scooter_img 车辆照片；小牛画质三档 15fps/1Mbps、30fps/4Mbps、60fps/6Mbps；保留 0.6.20 的账号车辆过滤、Wi-Fi/蓝牙能力校验、大帧保护、3秒心跳与 token 刷新。下载已切到 Gitee 国内发行版。"
 }
