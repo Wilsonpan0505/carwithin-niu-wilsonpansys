@@ -194,9 +194,8 @@ public final class MirrorSession {
                 : kove==null ? MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline
                 : MediaCodecInfo.CodecProfileLevel.AVCProfileMain);
             int level=StreamProfile.avcLevel(width,height,profile.fps());
-            format.setInteger(MediaFormat.KEY_LEVEL,niuSession!=null
-                ? MediaCodecInfo.CodecProfileLevel.AVCLevel22
-                : level==30?MediaCodecInfo.CodecProfileLevel.AVCLevel3:level==31?MediaCodecInfo.CodecProfileLevel.AVCLevel31:MediaCodecInfo.CodecProfileLevel.AVCLevel4);
+            format.setInteger(MediaFormat.KEY_LEVEL,
+                level==30?MediaCodecInfo.CodecProfileLevel.AVCLevel3:level==31?MediaCodecInfo.CodecProfileLevel.AVCLevel31:MediaCodecInfo.CodecProfileLevel.AVCLevel4);
             String name=new MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format);
             try {
                 if(name==null)throw new IllegalStateException("没有Surface H.264编码器");
@@ -248,6 +247,7 @@ public final class MirrorSession {
                 listener.log("七寸KCP协商完成：conv="+conversation+"，MTU1400，窗口10240");
             }
             final Kcp kcpRef=kcp;
+            NiuFrameGuard niuFrameGuard = niuSession != null ? new NiuFrameGuard(128 * 1024, 2, 6_000) : null;
             byte[] csd=new byte[0];ByteArrayOutputStream partial=new ByteArrayOutputStream();
             long partialPts=-1;boolean partialKey=false;int submitted=0;
             long began=SystemClock.elapsedRealtime(),nextFrame=began,nextBeat=began+1000,nextSync=thinker==null?began+syncInterval:began,nextStats=began+1000,firstPts=-1,lastSubmittedAt=-1;
@@ -322,6 +322,22 @@ public final class MirrorSession {
                     if (thinker != null && firstPts < 0 && !key) continue;
                     if(firstPts<0)firstPts=info.presentationTimeUs;
                     long timestamp=Math.max(0,(info.presentationTimeUs-firstPts)/1000);
+                    if (niuFrameGuard != null) {
+                        NiuFrameGuard.Decision guard = niuFrameGuard.onFrame(data.length, profile.bitrate(),
+                            SystemClock.elapsedRealtime());
+                        if (guard != null) {
+                            Bundle parameter = new Bundle();
+                            if (guard.bitrate() != null) {
+                                parameter.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, guard.bitrate());
+                            }
+                            if (guard.requestKeyframe()) {
+                                parameter.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+                            }
+                            codec.setParameters(parameter);
+                            listener.log("小牛大帧保护：" + guard.label());
+                            if (guard.drop()) continue;
+                        }
+                    }
                     if(saved!=null)saved.write(data);
                     long sendStartedNs=SystemClock.elapsedRealtimeNanos();
                     if(kove!=null) {

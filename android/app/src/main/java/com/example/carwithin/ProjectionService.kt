@@ -197,6 +197,8 @@ internal data class ProjectionState(
     val autoEnterCarLife: Boolean = true,
     /** Video frame trailer CRC (true) or 00 00 (false) — a firmware dialect switch. */
     val niuVideoCrc: Boolean = true,
+    /** 30 fps / 4 Mbps balanced default vs 60 fps / 6 Mbps high-quality NIU tier. */
+    val niuHighQuality: Boolean = false,
     /** Custom NIU model size/rate (used when model == NIU_CUSTOM). */
     val customWidth: Int = 800,
     val customHeight: Int = 336,
@@ -226,6 +228,13 @@ internal data class ProjectionState(
     val niuCodeSent: Boolean = false,
     /** How many scooters are bound to the logged-in account. */
     val niuBoundCount: Int = 0,
+    /** Bound vehicles read from the rider's own NIU account, with cloud capability flags. */
+    val niuVehicles: List<NiuVehicleOption> = emptyList(),
+    /** The vehicle chosen in the picker / matched from the connected instrument. */
+    val niuSelectedVehicle: NiuVehicleOption? = null,
+    val niuVehicleStatus: String = "",
+    val niuCloudBusy: Boolean = false,
+    val niuTokenExpired: Boolean = false,
     /** Which bound vehicle the currently connected instrument matched (for display/diagnostics). */
     val niuVehicleLabel: String = "",
     /** Where the current handshake key came from: 云端密钥 / 内置密钥(回退). */
@@ -408,6 +417,7 @@ class ProjectionService : Service() {
     private var canReconnectVehicleWifi = false
     private var pendingVehicleTarget: Target? = null
     private val settings by lazy { getSharedPreferences("projection", MODE_PRIVATE) }
+    private var niuVehiclesRefreshAt = 0L
 
     /**
      * Test hook: lets an attached debugger trigger the NIU provisioning flow
@@ -448,6 +458,7 @@ class ProjectionService : Service() {
             registerReceiver(niuTestReceiver, IntentFilter(ACTION_NIU_AUTO))
         }
 
+        NiuCloudClient.setRegion(settings.getString("niu_region", NiuCloudClient.Region.DOMESTIC.name))
         val savedName = settings.getString("model", null)
         val savedModel = if (savedName == "PHONE") InstrumentModel.BROWSER
             else InstrumentModel.entries.find { it.name == savedName }
@@ -458,12 +469,15 @@ class ProjectionService : Service() {
         val savedResMode = CarLifeResolutionMode.entries.find { it.name == savedResKey } ?: defaultResMode
         val (phoneW, phoneH) = phoneScreenSize()
         val (canvasW, canvasH) = resolveCarLifeCanvas(savedResMode, initialModel, phoneW, phoneH)
+        val storedNiuToken = niuToken()
+        val tokenExpired = storedNiuToken.isNotEmpty() && niuTokenExpired()
         mutableState.update {
             it.copy(fps = settings.getInt("fps", DEFAULT_CARLIFE_FPS).takeIf { fps -> fps in carLifeFrameRates } ?: DEFAULT_CARLIFE_FPS,
                 carLifeMediaAudio = settings.getBoolean("carlife_media_audio", true),
                 carLifeSpeakerOutput = settings.getBoolean("carlife_speaker_output", true),
                 autoEnterCarLife = settings.getBoolean("auto_enter_carlife", true),
                 niuVideoCrc = settings.getBoolean("niu_video_crc", true),
+                niuHighQuality = settings.getBoolean("niu_high_quality", false),
                 customWidth = settings.getInt("niu_custom_w", 800),
                 customHeight = settings.getInt("niu_custom_h", 336),
                 customFps = settings.getInt("niu_custom_fps", 30),
@@ -484,8 +498,14 @@ class ProjectionService : Service() {
                 niuBleDevice = settings.getString("niu_ble_address", null)?.let { address ->
                     NiuBleLink.Device(address, settings.getString("niu_ble_name", "NIU Link") ?: "NIU Link")
                 },
-                niuLoggedIn = niuToken().isNotEmpty(),
-                niuAccount = niuAccount())
+                niuLoggedIn = storedNiuToken.isNotEmpty() && !tokenExpired,
+                niuAccount = niuAccount(),
+                niuTokenExpired = tokenExpired)
+        }
+        if (storedNiuToken.isNotEmpty() && !tokenExpired) {
+            main.post { refreshNiuVehicles(force = false) }
+        } else if (tokenExpired) {
+            main.post { refreshNiuToken() }
         }
         vehicleBle = NinebotVehicleBle(this, ::record, ::vehicleNavigationChanged)
         vehicleBle.useSize(state.value.model)
@@ -571,7 +591,8 @@ class ProjectionService : Service() {
         val (canvasW, canvasH) = resolvedCanvasFor(state.value.resolutionMode, model)
         mutableState.update {
             it.copy(model = model, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
-                peers = emptyList(), connection = "仪表未连接", output = "投屏未开始", niuFailure = null)
+                peers = emptyList(), connection = "仪表未连接", output = "投屏未开始", niuFailure = null,
+                niuSelectedVehicle = null)
         }
         vehicleBle.useSize(model)
         settings.edit().putString("model", model.name).apply()
@@ -597,6 +618,11 @@ class ProjectionService : Service() {
         return legacy
     }
 
+    private fun niuTokenExpired(): Boolean {
+        val expiresAt = settings.getLong("niu_token_expires_at", 0L)
+        return expiresAt > 0L && System.currentTimeMillis() >= expiresAt - 60_000L
+    }
+
     private fun niuAccount(): String {
         val enc = settings.getString("niu_account_enc", "").orEmpty()
         if (enc.isNotEmpty()) return SecureStore.decrypt(enc)
@@ -608,14 +634,28 @@ class ProjectionService : Service() {
     }
 
     private fun saveNiuLogin(token: String, account: String) {
+        val refresh = NiuCloudClient.lastRefreshToken.orEmpty()
         settings.edit()
             .putString("niu_token_enc", SecureStore.encrypt(token))
             .putString("niu_account_enc", SecureStore.encrypt(account))
+            .putString("niu_region", NiuCloudClient.currentRegionName())
+            .putLong("niu_token_expires_at", NiuCloudClient.lastTokenExpiresAt)
+            .putString("niu_refresh_token_enc",
+                if (refresh.isBlank()) "" else SecureStore.encrypt(refresh))
+            .putLong("niu_refresh_expires_at", NiuCloudClient.lastRefreshExpiresAt)
+            .putBoolean("niu_token_expired", false)
             .remove("niu_token").remove("niu_account")
             .apply()
     }
 
-    private data class CachedKeys(val keys: List<String>, val panel: String?, val label: String?, val ts: Long)
+    private data class CachedKeys(
+        val keys: List<String>,
+        val panel: String?,
+        val label: String?,
+        val sku: String?,
+        val features: Map<String, Boolean>,
+        val ts: Long,
+    )
 
     private fun cacheKey(mac: String) = "niukey_" + mac.replace(":", "").uppercase()
 
@@ -631,16 +671,29 @@ class ProjectionService : Service() {
             if (keys.isEmpty()) return null
             val panel = json.optString("panel").ifBlank { null }
             val label = json.optString("label").ifBlank { null }
-            CachedKeys(keys, panel, label, ts)
+            val sku = json.optString("sku").ifBlank { null }
+            val features = json.optJSONObject("features")?.let { objectMap ->
+                objectMap.keys().asSequence().associateWith { objectMap.optBoolean(it) }
+            }.orEmpty()
+            CachedKeys(keys, panel, label, sku, features, ts)
         }.getOrNull()
     }
 
-    private fun saveCachedKeys(mac: String, keys: List<String>, panel: String?, label: String?) {
+    private fun saveCachedKeys(
+        mac: String,
+        keys: List<String>,
+        panel: String?,
+        label: String?,
+        sku: String?,
+        features: Map<String, Boolean>,
+    ) {
         if (keys.isEmpty()) return
         val json = org.json.JSONObject().apply {
             put("keys", org.json.JSONArray(keys))
             put("panel", panel ?: "")
             put("label", label ?: "")
+            put("sku", sku ?: "")
+            put("features", org.json.JSONObject(features))
             put("ts", System.currentTimeMillis())
         }
         settings.edit().putString(cacheKey(mac), SecureStore.encrypt(json.toString())).apply()
@@ -656,22 +709,16 @@ class ProjectionService : Service() {
         mutableState.update { it.copy(niuLoginBusy = true, niuLoginMsg = "正在登录小牛账号…") }
         cloud.execute {
             val result = NiuCloudClient.login(acc, password)
-            val boundCount = result.getOrNull()?.let { token ->
-                NiuCloudClient.fetchBoundVehicles(token).getOrNull()?.size
-            } ?: 0
             main.post {
                 result.onSuccess { token ->
                     saveNiuLogin(token, acc)
                     mutableState.update {
                         it.copy(niuLoggedIn = true, niuAccount = acc, niuLoginBusy = false,
-                            niuBoundCount = boundCount,
-                            niuLoginMsg = if (boundCount > 0) {
-                                "登录成功：账号绑定 $boundCount 台车，连接时按仪表自动匹配"
-                            } else {
-                                "登录成功，连接时会自动获取该车密钥"
-                            })
+                            niuTokenExpired = false, niuBoundCount = 0,
+                            niuLoginMsg = "登录成功，正在读取账号车辆和投屏能力…")
                     }
-                    record("小牛账号已登录：$acc（绑定 $boundCount 台车）")
+                    record("小牛账号已登录：$acc，开始读取车辆列表")
+                    refreshNiuVehicles(force = true)
                 }.onFailure { error ->
                     mutableState.update {
                         it.copy(niuLoginBusy = false, niuLoginMsg = "登录失败：" + (error.message ?: "网络错误"))
@@ -685,9 +732,14 @@ class ProjectionService : Service() {
         settings.edit()
             .remove("niu_token").remove("niu_account")
             .remove("niu_token_enc").remove("niu_account_enc")
+            .remove("niu_region").remove("niu_token_expires_at")
+            .remove("niu_refresh_token_enc").remove("niu_refresh_expires_at")
+            .remove("niu_selected_sn")
             .apply()
         mutableState.update {
-            it.copy(niuLoggedIn = false, niuAccount = "", niuLoginMsg = "已退出登录（使用内置密钥）")
+            it.copy(niuLoggedIn = false, niuAccount = "", niuLoginMsg = "已退出登录（使用内置密钥）",
+                niuVehicles = emptyList(), niuSelectedVehicle = null, niuBoundCount = 0,
+                niuVehicleStatus = "", niuTokenExpired = false)
         }
     }
 
@@ -731,12 +783,147 @@ class ProjectionService : Service() {
                     saveNiuLogin(token, acc)
                     mutableState.update {
                         it.copy(niuLoggedIn = true, niuAccount = acc, niuLoginBusy = false,
-                            niuLoginMsg = "登录成功，连接时会自动获取该车密钥")
+                            niuTokenExpired = false, niuBoundCount = 0,
+                            niuLoginMsg = "登录成功，正在读取账号车辆和投屏能力…")
                     }
-                    record("小牛账号已登录（验证码）：$acc")
+                    record("小牛账号已登录（验证码）：$acc，开始读取车辆列表")
+                    refreshNiuVehicles(force = true)
                 }.onFailure { error ->
                     mutableState.update {
                         it.copy(niuLoginBusy = false, niuLoginMsg = "验证码登录失败：" + (error.message ?: "网络错误"))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Refresh the bound-vehicle list and each vehicle's cloud capability flags. */
+    internal fun refreshNiuVehicles(force: Boolean = false) {
+        if (state.value.niuCloudBusy) return
+        if (!force && System.currentTimeMillis() - niuVehiclesRefreshAt < 10 * 60_000L) return
+        if (niuTokenExpired()) {
+            refreshNiuToken()
+            return
+        }
+        val token = niuToken()
+        if (token.isBlank()) {
+            mutableState.update { it.copy(niuLoginMsg = "请先登录小牛账号", niuVehicleStatus = "未登录") }
+            return
+        }
+        mutableState.update { it.copy(niuCloudBusy = true, niuVehicleStatus = "正在读取账号车辆…") }
+        cloud.execute {
+            val boundResult = NiuCloudClient.fetchBoundVehicles(token)
+            val bound = boundResult.getOrNull().orEmpty().take(8)
+            val options = bound.map { vehicle ->
+                val detail = NiuCloudClient.fetchVehicleDetail(token, vehicle.sn).getOrNull()
+                val features = detail?.features.orEmpty()
+                val model = NiuVehiclePolicy.modelForSku(vehicle.model)
+                NiuVehicleOption(
+                    sn = vehicle.sn,
+                    name = vehicle.name,
+                    sku = vehicle.model,
+                    panel = detail?.panel,
+                    features = features,
+                    model = model,
+                    kind = NiuVehiclePolicy.classify(features),
+                    deviceVersion = detail?.deviceVersion,
+                )
+            }
+            main.post {
+                niuVehiclesRefreshAt = System.currentTimeMillis()
+                val preferred = options.firstOrNull { it.supported }
+                val savedSn = settings.getString("niu_selected_sn", "").orEmpty()
+                val current = state.value.niuSelectedVehicle
+                    ?: options.firstOrNull { it.sn == savedSn }
+                val selected = if (boundResult.isFailure) null
+                    else current?.let { old -> options.firstOrNull { it.sn == old.sn } } ?: preferred
+                mutableState.update {
+                    it.copy(
+                        niuCloudBusy = false,
+                        niuVehicles = options,
+                        niuBoundCount = options.size,
+                        niuSelectedVehicle = if (boundResult.isFailure || options.isEmpty()) null
+                            else it.niuSelectedVehicle,
+                        niuVehicleStatus = when {
+                            boundResult.isFailure -> "车辆列表读取失败：" + (boundResult.exceptionOrNull()?.message ?: "网络错误")
+                            options.isEmpty() -> "账号名下没有读到车辆"
+                            else -> "已读取 ${options.size} 台车；只显示本版支持的 Wi-Fi 车型"
+                        },
+                        niuLoginMsg = when {
+                            boundResult.isFailure -> "车辆列表读取失败，请检查网络后重试"
+                            options.isEmpty() -> "账号名下没有读到车辆"
+                            else -> "登录成功：已读取 ${options.size} 台车，可选车型按账号过滤"
+                        },
+                        niuTokenExpired = false,
+                    )
+                }
+                if (selected != null) {
+                    selectNiuVehicle(selected)
+                    record("小牛账号车辆：" + options.joinToString("；") { "${it.displayName}=${it.statusLabel}" })
+                }
+            }
+        }
+    }
+
+    /** Pick one bound vehicle; the picker never offers an incompatible model. */
+    internal fun selectNiuVehicle(option: NiuVehicleOption) {
+        option.model?.let { model -> selectModel(model) }
+        mutableState.update {
+            it.copy(
+                niuSelectedVehicle = option,
+                niuVehicleLabel = option.displayName,
+                niuVehicleStatus = "${option.displayName} · ${option.statusLabel}",
+                niuFailure = if (option.supported) null else it.niuFailure,
+            )
+        }
+        settings.edit()
+            .putString("niu_selected_sn", option.sn)
+            .putString("vehicle_label", option.displayName)
+            .apply()
+        if (!option.supported) {
+            mutableState.update {
+                it.copy(niuFailure = NiuVehiclePolicy.preflightMessage(option))
+            }
+        }
+    }
+
+    /** Null means allowed; a non-null string blocks the connection before BLE/hotspot work. */
+    internal fun niuPreflightMessage(): String? {
+        if (!state.value.niuLoggedIn) return null
+        val selected = state.value.niuSelectedVehicle
+            ?: return if (state.value.niuCloudBusy || state.value.niuVehicles.isEmpty()) {
+                "正在读取账号车辆，请稍候再连接"
+            } else {
+                "请先选择账号名下的车型"
+            }
+        return NiuVehiclePolicy.preflightMessage(selected)
+    }
+
+    private fun refreshNiuToken() {
+        val refreshEnc = settings.getString("niu_refresh_token_enc", "").orEmpty()
+        val refresh = if (refreshEnc.isNotEmpty()) SecureStore.decrypt(refreshEnc) else ""
+        if (refresh.isBlank()) {
+            mutableState.update {
+                it.copy(niuLoggedIn = false, niuTokenExpired = true,
+                    niuLoginMsg = "登录已过期，请重新登录小牛账号")
+            }
+            return
+        }
+        cloud.execute {
+            NiuCloudClient.refresh(refresh).onSuccess { token ->
+                main.post {
+                    saveNiuLogin(token, niuAccount())
+                    mutableState.update {
+                        it.copy(niuLoggedIn = true, niuTokenExpired = false,
+                            niuLoginMsg = "登录已刷新，正在读取车辆…")
+                    }
+                    refreshNiuVehicles(force = true)
+                }
+            }.onFailure { error ->
+                main.post {
+                    mutableState.update {
+                        it.copy(niuLoggedIn = false, niuTokenExpired = true,
+                            niuLoginMsg = "登录已过期，请重新登录：" + (error.message ?: "刷新失败"))
                     }
                 }
             }
@@ -778,7 +965,7 @@ class ProjectionService : Service() {
             .putString("niu_hotspot_ssid", ssid.trim())
             .putString("niu_hotspot_password", password)
             .apply()
-        record("已保存手机热点 $ssid")
+        record("已保存手机 Wi-Fi $ssid")
     }
 
     internal fun selectThinkerRideDevice(device: ThinkerRideBle.Device) {
@@ -1102,6 +1289,13 @@ class ProjectionService : Service() {
             connectNiuDashboardWifi()
             return
         }
+        niuPreflightMessage()?.let { reason ->
+            mutableState.update {
+                it.copy(connecting = false, niuFailure = reason, connection = reason)
+            }
+            record("小牛能力预检拒绝：" + reason)
+            return
+        }
         val device = state.value.niuBleDevice
         if (device == null) {
             niuBleScanner.start()
@@ -1166,10 +1360,10 @@ class ProjectionService : Service() {
         lastHotspotRecoveryMs = now
         if (hotspotRecovery >= 3) {
             record("热点被系统反复停止，停止自动重建；请允许 App 后台运行 / 关闭省电")
-            stopOutput("系统频繁停止手机热点")
+            stopOutput("系统频繁停止手机 Wi-Fi")
             mutableState.update {
                 it.copy(connecting = false, connected = false,
-                    niuFailure = "系统频繁停止手机热点：请允许 App 后台运行、关闭省电/受限启动后重试")
+                    niuFailure = "系统频繁停止手机 Wi-Fi：请允许 App 后台运行、关闭省电/受限启动后重试")
             }
             return
         }
@@ -1188,6 +1382,16 @@ class ProjectionService : Service() {
     /** Runs once the system hotspot has handed out its SSID and passphrase. */
     private fun startNiuProvisioning(device: NiuBleLink.Device, ssid: String, password: String) {
         NiuFxProProtocol.setVideoCrc(state.value.niuVideoCrc)
+        niuPreflightMessage()?.let { reason ->
+            mutableState.update { it.copy(connecting = false, niuFailure = reason, connection = reason) }
+            record("小牛能力预检拒绝：" + reason)
+            return
+        }
+        if (niuTokenExpired()) {
+            mutableState.update { it.copy(connecting = false, connection = "小牛登录已过期，正在刷新…") }
+            refreshNiuToken()
+            return
+        }
         val token = niuToken()
         if (token.isEmpty()) {
             record("未登录小牛账号，使用内置蓝牙密钥连接")
@@ -1195,10 +1399,18 @@ class ProjectionService : Service() {
             return
         }
         val cached = loadCachedKeys(device.address)
-        if (cached != null) {
-            modelForNiuPanel(cached.panel)?.let { autoSelectNiuModel(it) }
+        if (cached != null && cached.features.isNotEmpty()) {
+            val kind = NiuVehiclePolicy.classify(cached.features)
+            if (kind != NiuProjectionKind.PHONE_WIFI) {
+                val reason = "缓存车型不是 Wi-Fi 投屏（${kind}），按安全策略禁止连接"
+                mutableState.update { it.copy(connecting = false, niuFailure = reason, connection = reason) }
+                record("小牛能力预检拒绝：$reason")
+                return
+            }
+            (NiuVehiclePolicy.modelForSku(cached.sku) ?: modelForNiuPanel(cached.panel))
+                ?.let { autoSelectNiuModel(it) }
             if (!cached.label.isNullOrBlank()) mutableState.update { it.copy(niuVehicleLabel = cached.label) }
-            record("使用缓存密钥（${cached.keys.size} 把，7 天内有效）")
+            record("使用缓存密钥（${cached.keys.size} 把，7 天内有效，能力=${kind}）")
             mutableState.update { it.copy(connecting = true, connection = "正在使用缓存的车辆密钥…") }
             createNiuLink(device, ssid, password, cached.keys, "云端密钥(缓存)")
             return
@@ -1211,30 +1423,59 @@ class ProjectionService : Service() {
                 resolved.onSuccess { match ->
                     val keys = match.secret.candidateKeys()
                     val label = match.vehicle?.label().orEmpty()
+                    val model = NiuVehiclePolicy.modelForSku(match.vehicle?.model)
+                    val option = match.vehicle?.let { vehicle ->
+                        NiuVehicleOption(
+                            sn = vehicle.sn,
+                            name = vehicle.name,
+                            sku = vehicle.model,
+                            panel = match.panel,
+                            features = match.features,
+                            model = model,
+                            kind = NiuVehiclePolicy.classify(match.features),
+                        )
+                    }
+                    if (option == null) {
+                        val reason = "云端没有匹配到当前仪表的车辆，无法确认 Wi-Fi 投屏能力"
+                        mutableState.update { it.copy(connecting = false, niuFailure = reason, connection = reason) }
+                        record("小牛能力预检拒绝：$reason")
+                        return@post
+                    }
+                    if (!option.supported) {
+                        val reason = NiuVehiclePolicy.preflightMessage(option) ?: "该车型不支持 Wi-Fi 投屏"
+                        mutableState.update {
+                            it.copy(connecting = false, niuFailure = reason, connection = reason,
+                                niuSelectedVehicle = option)
+                        }
+                        record("小牛能力预检拒绝：$reason（${option.statusLabel}）")
+                        return@post
+                    }
+                    mutableState.update { it.copy(niuSelectedVehicle = option) }
+                    model?.let { autoSelectNiuModel(it) }
                     if (label.isNotBlank()) mutableState.update { it.copy(niuVehicleLabel = label) }
-                    modelForNiuPanel(match.panel)?.let { autoSelectNiuModel(it) }
                     if (keys.isEmpty()) {
                         record("云端未返回有效密钥，回退内置密钥")
                         createNiuLink(device, ssid, password, listOf(NiuBleLink.FALLBACK_BLE_KEY), "内置密钥(回退)")
                     } else {
-                        record("匹配车辆：${label.ifBlank { "未命名" }}；面板=${match.panel ?: "未知"}；密钥 ${keys.size} 把（云端）")
-                        saveCachedKeys(device.address, keys, match.panel, label)
+                        record("匹配车辆：${label.ifBlank { "未命名" }}；面板=${match.panel ?: "未知"}；能力=${option.kind}；密钥 ${keys.size} 把（云端）")
+                        saveCachedKeys(device.address, keys, match.panel, label, match.vehicle?.model, match.features)
                         createNiuLink(device, ssid, password, keys, "云端密钥")
                     }
                 }.onFailure { error ->
-                    record("获取车辆密钥失败：" + (error.message ?: "") + "，回退内置密钥")
-                    createNiuLink(device, ssid, password, listOf(NiuBleLink.FALLBACK_BLE_KEY), "内置密钥(回退)")
+                    val reason = "获取车辆密钥/能力失败：" + (error.message ?: "网络错误")
+                    mutableState.update { it.copy(connecting = false, niuFailure = reason, connection = reason) }
+                    record(reason)
                 }
             }
         }
     }
 
-    /** Map the cloud panel resolution to one of the NIU presets we ship. */
+    /** Last-resort mapping for old cache entries that predate the SKU field. */
     private fun modelForNiuPanel(panel: String?): InstrumentModel? {
         val p = panel?.replace("x", "×")?.replace(" ", "") ?: return null
         return when {
             p.contains("480×192") -> InstrumentModel.NIU_U3_PRO_2026
-            p.contains("800×336") -> InstrumentModel.NIU_FXPRO
+            p.contains("800×336") || p.contains("800×480") -> InstrumentModel.NIU_FXPRO
             else -> null
         }
     }
@@ -1254,7 +1495,13 @@ class ProjectionService : Service() {
     /** Resolve the profile actually used for output; NIU_CUSTOM builds a user-defined one. */
     private fun niuEffectiveProfile(model: InstrumentModel): StreamProfile? {
         val base = model.profile ?: return null
-        if (model != InstrumentModel.NIU_CUSTOM) return base
+        if (model != InstrumentModel.NIU_CUSTOM) {
+            if (state.value.niuHighQuality && model in NiuVehiclePolicy.supportedModels) {
+                return StreamProfile(800, 336, 60, 6_000_000, 0, StreamProfile.Scale.FIT,
+                    StreamProfile.Codec.H264, 80, StreamProfile.Transport.NIU_FXPRO_TCP)
+            }
+            return base
+        }
         val w = state.value.customWidth.coerceIn(320, 1920)
         val h = state.value.customHeight.coerceIn(120, 1080)
         val fps = state.value.customFps.coerceIn(5, 60)
@@ -1358,8 +1605,8 @@ class ProjectionService : Service() {
                 main.postDelayed({ beginNiuProjection(attempt + 1) }, 250)
             } else {
                 mutableState.update {
-                    it.copy(connecting = false, connection = "车机已报告地址，但手机热点接口尚未就绪",
-                        niuFailure = "车机已报告地址，但手机热点接口尚未就绪")
+                    it.copy(connecting = false, connection = "车机已报告地址，但手机 Wi-Fi 接口尚未就绪",
+                        niuFailure = "车机已报告地址，但手机 Wi-Fi 接口尚未就绪")
                 }
             }
             return
@@ -1413,11 +1660,11 @@ class ProjectionService : Service() {
                 }
             }
         } catch (error: Exception) {
-            record("枚举手机热点接口失败：${error.message}")
+            record("枚举手机 Wi-Fi 接口失败：${error.message}")
         }
         if (match == null) {
             mutableState.update {
-                it.copy(connection = "请先打开手机热点，并让车机（NIU）入网")
+                it.copy(connection = "请先打开手机 Wi-Fi，并让车机（NIU）入网")
             }
             return false
         }
@@ -1501,6 +1748,12 @@ class ProjectionService : Service() {
         mutableState.update { it.copy(niuVideoCrc = enabled) }
         NiuFxProProtocol.setVideoCrc(enabled)
         record("视频帧 CRC：${if (enabled) "真校验" else "填 00（兼容旧固件）"}")
+    }
+
+    internal fun setNiuHighQuality(enabled: Boolean) {
+        settings.edit().putBoolean("niu_high_quality", enabled).apply()
+        mutableState.update { it.copy(niuHighQuality = enabled) }
+        record("小牛画质档：${if (enabled) "高清 60fps / 6Mbps" else "均衡 30fps / 4Mbps"}")
     }
 
     internal fun setNiuCustom(width: Int, height: Int, fps: Int, bitrate: Int) {
@@ -1599,6 +1852,13 @@ class ProjectionService : Service() {
         if (state.value.exiting) {
             mutableState.update { it.copy(output = "仪表正在退出投屏，请稍等约 15 秒") }
             return
+        }
+        if (state.value.model.isNiu) {
+            niuPreflightMessage()?.let { reason ->
+                mutableState.update { it.copy(niuFailure = reason, connection = reason) }
+                record("小牛能力预检拒绝：" + reason)
+                return
+            }
         }
         if (output != null) {
             switchableSource?.mode = SwitchableFrameSource.Mode.STANDBY

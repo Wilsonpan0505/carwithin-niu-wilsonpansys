@@ -87,12 +87,12 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         return new StreamProfile(592,800,30,2500000,0,Scale.FIT,Codec.H264,80,Transport.KOVE_800X_EY_TCP);
     }
     public static StreamProfile moriniXCape1200(){return yunmo(1024,464);}
-    /** Official FX Pro capture: 800×336 H.264, 15 fps, 1 Mbps, TCP 11119. */
-    public static StreamProfile niuFxPro(){return new StreamProfile(800,336,15,1000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
+    /** 2025 five-inch family: 800×336 H.264, balanced 30 fps / 4 Mbps over TCP 11119. */
+    public static StreamProfile niuFxPro(){return new StreamProfile(800,336,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     /** NX Pro 2025: 5-inch, 800×336, phone hotspot + BLE provisioning. */
-    public static StreamProfile niuNxPro2025(){return new StreamProfile(800,336,15,1000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
+    public static StreamProfile niuNxPro2025(){return new StreamProfile(800,336,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     /** NXT Ultra 2025: 5-inch, 800×336, phone hotspot + BLE provisioning. */
-    public static StreamProfile niuNxtUltra2025(){return new StreamProfile(800,336,15,1000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
+    public static StreamProfile niuNxtUltra2025(){return new StreamProfile(800,336,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     /** NXT Hyper 2024: 5-inch, 800×260, joins the instrument's own Wi-Fi AP. */
     public static StreamProfile niuNxtHyper(){return new StreamProfile(800,260,60,6000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     /** NX 风速 Pro 2026: 5-inch, 800×480, joins the instrument's own Wi-Fi AP. */
@@ -105,7 +105,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public static StreamProfile niuHd260(){return new StreamProfile(800,260,60,6000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     public static StreamProfile niuQhd600(){return new StreamProfile(1024,600,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     /** User-defined size/fps/bitrate, resolved at runtime from settings. */
-    public static StreamProfile niuCustom(){return new StreamProfile(800,336,15,1000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
+    public static StreamProfile niuCustom(){return new StreamProfile(800,336,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.NIU_FXPRO_TCP);}
     boolean isNiuFxPro(){return transport==Transport.NIU_FXPRO_TCP;}
     private static StreamProfile yunmo(int width,int height){
         return new StreamProfile(width,height,10,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);

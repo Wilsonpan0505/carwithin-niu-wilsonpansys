@@ -10,8 +10,8 @@ public class NiuFxProProtocolTest {
         StreamProfile profile = StreamProfile.niuFxPro();
         assertEquals(800, profile.width());
         assertEquals(336, profile.height());
-        assertEquals(15, profile.fps());
-        assertEquals(1_000_000, profile.bitrate());
+        assertEquals(30, profile.fps());
+        assertEquals(4_000_000, profile.bitrate());
         assertEquals(StreamProfile.Transport.NIU_FXPRO_TCP, profile.transport());
     }
 

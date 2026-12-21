@@ -182,6 +182,7 @@ class NiuMainActivity : ComponentActivity() {
             ) {
                 service.selectModel(InstrumentModel.NIU_FXPRO)
             }
+            if (state.niuLoggedIn) service.refreshNiuVehicles(force = false)
         }
         installedHosts = LocalCarLifeHost.installed(this)
         if (preferredHost !in installedHosts) {
@@ -467,31 +468,72 @@ class NiuMainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun NiuModelPicker(state: ProjectionState, onPick: (InstrumentModel) -> Unit) {
+    private fun NiuModelPicker(
+        state: ProjectionState,
+        service: ProjectionService?,
+        onPick: (InstrumentModel) -> Unit,
+    ) {
         var expanded by remember { mutableStateOf(false) }
-        val models = remember {
-            InstrumentModel.entries.filter { it.isNiu }
-        }
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { expanded = true },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("车型：${state.model.title}")
+                Text("车型：${state.niuSelectedVehicle?.displayName ?: state.model.title}")
                 Spacer(Modifier.weight(1f))
                 Text("更换 ▼")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                models.forEach { m ->
+                if (state.niuVehicles.isNotEmpty()) {
+                    state.niuVehicles.forEach { option ->
+                        DropdownMenuItem(
+                            enabled = option.supported,
+                            text = {
+                                Column {
+                                    Text(option.displayName, fontWeight = FontWeight.SemiBold)
+                                    Text("${option.statusLabel} · ${option.shortSn}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = {
+                                service?.selectNiuVehicle(option)
+                                onPick(option.model ?: state.model)
+                                expanded = false
+                            },
+                        )
+                    }
+                } else if (state.niuLoggedIn) {
                     DropdownMenuItem(
-                        text = {
-                            Text(m.title + if (m.isNiuInstrumentAp) "（连仪表热点）" else "（手机热点）")
-                        },
-                        onClick = { onPick(m); expanded = false },
+                        text = { Text(if (state.niuCloudBusy) "正在读取账号车辆…" else "还没读到账号车辆") },
+                        onClick = { service?.refreshNiuVehicles(true); expanded = false },
+                        enabled = !state.niuCloudBusy,
                     )
+                } else {
+                    listOf(
+                        InstrumentModel.NIU_FXPRO,
+                        InstrumentModel.NIU_NX_PRO_2025,
+                        InstrumentModel.NIU_NXT_ULTRA_2025,
+                    ).forEach { model ->
+                        DropdownMenuItem(
+                            text = { Text("${model.title}（登录后自动匹配）") },
+                            onClick = { onPick(model); expanded = false },
+                        )
+                    }
                 }
+                DropdownMenuItem(
+                    text = { Text("刷新账号车辆") },
+                    onClick = { service?.refreshNiuVehicles(true); expanded = false },
+                    enabled = state.niuLoggedIn && !state.niuCloudBusy,
+                )
             }
+        }
+        if (state.niuVehicleStatus.isNotBlank()) {
+            Text(state.niuVehicleStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.niuVehicles.any { it.supported }) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error)
         }
     }
 
@@ -616,8 +658,8 @@ class NiuMainActivity : ComponentActivity() {
 
                         Text("第 2 步：选择你的车型", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
-                        NiuModelPicker(state) { service?.selectModel(it) }
-                        Text("不确定就先连接，App 会按仪表面板自动匹配；选错会导致画面尺寸不对。",
+                        NiuModelPicker(state, service) { service?.selectModel(it) }
+                        Text("登录后这里只显示你账号名下的车；蓝牙图片车型会标红并禁止连接。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -859,7 +901,15 @@ class NiuMainActivity : ComponentActivity() {
                 }
 
                 if (!state.outputRunning && !state.connecting && !state.exiting) {
-                    NiuModelPicker(state) { service?.selectModel(it) }
+                    NiuModelPicker(state, service) { service?.selectModel(it) }
+                    state.niuSelectedVehicle?.takeIf { !it.supported }?.let { vehicle ->
+                        Surface(color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text(NiuVehiclePolicy.preflightMessage(vehicle).orEmpty(),
+                                Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
                 }
 
                 NiuStatusCard(status, state, scan.scanning)
@@ -1099,6 +1149,23 @@ class NiuMainActivity : ComponentActivity() {
                             }
                         }
                         Text("推荐“自动”：优先原生 800×336，CarWith 不接受时依次回退。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { service?.setNiuHighQuality(false) },
+                                enabled = state.niuHighQuality,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) { Text("均衡 30fps/4Mbps") }
+                            OutlinedButton(
+                                onClick = { service?.setNiuHighQuality(true) },
+                                enabled = !state.niuHighQuality,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) { Text("高清 60fps/6Mbps") }
+                        }
+                        Text("先试均衡档；画面稳定再切高清。高清档会自动启用大帧保护，弱网时仍建议回均衡。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(
@@ -1540,7 +1607,7 @@ private fun NiuLoginSection(
         Text("已登录小牛账号：${state.niuAccount}",
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         if (state.niuBoundCount > 0) {
-            Text("该账号绑定 ${state.niuBoundCount} 台车 · 连接时按仪表自动匹配车型/尺寸/密钥",
+            Text("该账号绑定 ${state.niuBoundCount} 台车 · 车型/投屏方式按账号自动过滤",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1580,8 +1647,8 @@ private fun NiuLoginSection(
             enabled = !state.niuLoginBusy,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
-        ) { Text(if (state.niuLoginBusy) "登录中…" else "登录并自动获取密钥") }
-        Text("不登录也能连：用内置密钥，仅适用已适配的车（例如你自己的车）。换别人的车请先登录。",
+        ) { Text(if (state.niuLoginBusy) "登录中…" else "登录并自动识别车型") }
+        Text("登录后只显示你账号名下的车，并自动判断 Wi-Fi/蓝牙投屏；蓝牙图片车型会直接禁用。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

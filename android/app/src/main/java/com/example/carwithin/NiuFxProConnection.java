@@ -57,6 +57,7 @@ final class NiuFxProConnection implements AutoCloseable {
     private static final long STOP_ACK_TIMEOUT_MS = 30000L;
     private static final long STOP_HEARTBEAT_MS = 4000L;
     private static final long STOP_LINGER_MS = 1500L;
+    private static final long ACTIVE_HEARTBEAT_MS = 3000L;
 
     private final String preferredHost;
 
@@ -370,16 +371,35 @@ final class NiuFxProConnection implements AutoCloseable {
      */
     private void startWatchdog(Socket source) {
         Thread watchdog = new Thread(() -> {
+            long nextHeartbeat = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ACTIVE_HEARTBEAT_MS);
             while (!closed && !closing && socket == source) {
                 sleep(1000);
                 if (closed || closing || socket != source) return;
+                long now = System.nanoTime();
+                if (now >= nextHeartbeat) {
+                    OutputStream current = output;
+                    if (current != null) {
+                        try {
+                            synchronized (writeLock) {
+                                if (!closed && !closing && socket == source && output == current) {
+                                    current.write(NiuFxProProtocol.heartbeat());
+                                    current.flush();
+                                }
+                            }
+                        } catch (IOException error) {
+                            reportTransportLost("小牛 TCP 心跳发送失败：" + error.getMessage());
+                            return;
+                        }
+                    }
+                    nextHeartbeat = now + TimeUnit.MILLISECONDS.toNanos(ACTIVE_HEARTBEAT_MS);
+                }
                 long writeStart = writeStartedNanos;
-                if (writeStart != 0L && System.nanoTime() - writeStart > TimeUnit.SECONDS.toNanos(3)) {
+                if (writeStart != 0L && now - writeStart > TimeUnit.SECONDS.toNanos(3)) {
                     reportTransportLost("TCP 发送积压/停滞（Wi-Fi 链路弱）");
                     shutdownSocket();
                     return;
                 }
-                if (System.nanoTime() - lastStatusNanos > TimeUnit.SECONDS.toNanos(8)) {
+                if (now - lastStatusNanos > TimeUnit.SECONDS.toNanos(8)) {
                     reportTransportLost("仪表 Wi-Fi 已断开（8 秒无 06 09 心跳）");
                     return;
                 }

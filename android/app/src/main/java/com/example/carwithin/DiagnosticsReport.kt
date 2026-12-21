@@ -54,6 +54,7 @@ internal object DiagnosticsReport {
             appendLine("输出会话：${if (state.outputRunning) "运行" else "停止"}"
                 + " / 占位：${if (state.standby) "是" else "否"}"
                 + " / 测试图：${if (state.testPattern) "是" else "否"}")
+            appendLine("小牛画质档：${if (state.niuHighQuality) "高清 60fps/6Mbps" else "均衡 30fps/4Mbps"}")
             appendLine("画布请求：${state.resolvedCanvasWidth}×${state.resolvedCanvasHeight}")
             appendLine("画布路径：${state.canvasPath.ifBlank { "无" }}")
             appendLine("画布详情：${state.canvasDetail.ifBlank { "无" }}")
@@ -61,6 +62,18 @@ internal object DiagnosticsReport {
             appendLine("NIU BLE：${state.niuBleDevice?.name ?: "未选择"}"
                 + (state.niuBleDevice?.address?.let { "（$it）" } ?: ""))
             appendLine("小牛账号：${if (state.niuLoggedIn) "已登录（${state.niuAccount}）" else "未登录"}")
+            appendLine("小牛账号车辆：")
+            if (state.niuVehicles.isEmpty()) {
+                appendLine("  （未读取/无车辆）")
+            } else {
+                state.niuVehicles.forEach { vehicle ->
+                    appendLine("  - ${vehicle.displayName} · ${vehicle.shortSn}")
+                    appendLine("    SKU=${vehicle.sku.ifBlank { "未知" }} / 面板=${vehicle.panel ?: "未知"} / 方式=${vehicle.kind}")
+                    appendLine("    能力=" + vehicle.features.entries.joinToString(",") { "${it.key}=${it.value}" })
+                    appendLine("    支持=${vehicle.supported} / 状态=${vehicle.statusLabel}")
+                }
+            }
+            state.niuSelectedVehicle?.let { appendLine("当前小牛车辆：${it.displayName} · ${it.statusLabel}") }
             appendLine("蓝牙密钥来源：${state.niuBleKeySource.ifBlank { "未知" }}")
             val btOn = runCatching {
                 context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled

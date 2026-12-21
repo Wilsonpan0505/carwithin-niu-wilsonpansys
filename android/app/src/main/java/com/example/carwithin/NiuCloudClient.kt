@@ -23,15 +23,29 @@ import java.security.MessageDigest
  * candidate keys and let the BLE link try them in order.
  */
 internal object NiuCloudClient {
-    private const val LOGIN_URL = "https://account.niu.com/v3/api/oauth2/token"
-    private const val VERIFY_CODE_URL = "https://account.niu.com/v3/api/auth/verify/code"
-    private const val API_HOST = "https://app-api.niu.com/"
-    private const val BLE_SECRET_URL = "https://app-api.niu.com/v5/device/bluetooth_secret"
-    private const val BLEINFO_URL = "https://app-api.niu.com/v5/ble/bleinfo"
     private const val APP_ID = "niu_ktdrr960"
     private const val SCOPE = "base"
     private const val USER_AGENT =
         "manager/5.20.8 (android; Android 14; zh-CN);lang=zh-CN;clientIdentifier=niu"
+
+    internal enum class Region(val title: String, val accountHost: String, val apiHost: String) {
+        DOMESTIC("国内", "https://account.niu.com/", "https://app-api.niu.com/"),
+        OVERSEAS("海外", "https://account-fk.niu.com/", "https://app-api-fk.niu.com/"),
+    }
+
+    @Volatile private var region = Region.DOMESTIC
+    @Volatile var lastTokenExpiresAt: Long = 0L
+        private set
+    @Volatile var lastRefreshToken: String? = null
+        private set
+    @Volatile var lastRefreshExpiresAt: Long = 0L
+        private set
+
+    fun setRegion(name: String?) {
+        region = Region.entries.firstOrNull { it.name == name } ?: Region.DOMESTIC
+    }
+
+    fun currentRegionName(): String = region.name
 
     data class BleSecret(
         val mac: String?,
@@ -55,16 +69,7 @@ internal object NiuCloudClient {
             append("&app_id=").append(APP_ID)
             append("&scope=").append(SCOPE)
         }
-        val body = request(
-            LOGIN_URL,
-            method = "POST",
-            contentType = "application/x-www-form-urlencoded",
-            headers = mapOf("X-No-Encrypt" to "1"),
-            body = form.toByteArray(Charsets.UTF_8),
-        )
-        val token = findAccessToken(JSONObject(body))
-            ?: error("登录响应里没有 access_token：$body")
-        token
+        loginAtRegions(form.toByteArray(Charsets.UTF_8), "password")
     }
 
     /**
@@ -88,7 +93,7 @@ internal object NiuCloudClient {
             append("&risk_token=")
         }
         request(
-            "$VERIFY_CODE_URL?$query",
+            "${region.accountHost}v3/api/auth/verify/code?$query",
             method = "GET",
             contentType = "application/json",
             headers = mapOf("X-No-Encrypt" to "1"),
@@ -107,14 +112,67 @@ internal object NiuCloudClient {
             append("&scope=").append(SCOPE)
             if (!isEmail) append("&country_code=").append(enc(countryCode))
         }
-        val body = request(
-            LOGIN_URL,
-            method = "POST",
-            contentType = "application/x-www-form-urlencoded",
-            headers = mapOf("X-No-Encrypt" to "1"),
-            body = form.toByteArray(Charsets.UTF_8),
-        )
-        findAccessToken(JSONObject(body)) ?: error("验证码登录未返回 access_token：$body")
+        loginAtRegions(form.toByteArray(Charsets.UTF_8), "captcha")
+    }
+
+    /**
+     * Refresh an access token using the refresh_token returned by login.
+     * The NIU endpoint follows the OAuth2 refresh_token grant shape.
+     */
+    fun refresh(refreshToken: String): Result<String> = runCatching {
+        if (refreshToken.isBlank()) error("refresh_token 为空")
+        val form = buildString {
+            append("refresh_token=").append(enc(refreshToken))
+            append("&grant_type=refresh_token")
+            append("&app_id=").append(APP_ID)
+            append("&scope=").append(SCOPE)
+        }
+        loginAtRegions(form.toByteArray(Charsets.UTF_8), "refresh_token", allowOtherRegion = false)
+    }
+
+    private fun loginAtRegions(body: ByteArray, kind: String, allowOtherRegion: Boolean = true): String {
+        val candidates = if (allowOtherRegion) {
+            listOf(region) + Region.entries.filterNot { it == region }
+        } else {
+            listOf(region)
+        }
+        var lastError: Throwable? = null
+        for (candidate in candidates) {
+            try {
+                region = candidate
+                val response = request(
+                    "${candidate.accountHost}v3/api/oauth2/token",
+                    method = "POST",
+                    contentType = "application/x-www-form-urlencoded",
+                    headers = mapOf("X-No-Encrypt" to "1"),
+                    body = body,
+                )
+                val json = JSONObject(response)
+                val token = findAccessToken(json)
+                    ?: error("登录响应里没有 access_token：$response")
+                parseTokenMeta(json)
+                return token
+            } catch (error: Throwable) {
+                lastError = error
+                if (kind == "refresh_token") break
+            }
+        }
+        throw (lastError ?: IllegalStateException("登录失败"))
+    }
+
+    private fun parseTokenMeta(root: JSONObject) {
+        val token = findObjectWith(root, setOf("access_token")) ?: return
+        val now = System.currentTimeMillis()
+        val rawExpires = token.optLong("token_expires_in", 0L)
+        lastTokenExpiresAt = normalizeExpiry(rawExpires, now)
+        lastRefreshToken = token.optString("refresh_token").takeIf { it.isNotBlank() }
+        lastRefreshExpiresAt = normalizeExpiry(token.optLong("refresh_token_expires_in", 0L), now)
+    }
+
+    private fun normalizeExpiry(value: Long, nowMs: Long): Long {
+        if (value <= 0L) return 0L
+        val nowSeconds = nowMs / 1000L
+        return if (value > nowSeconds + 60L) value * 1000L else nowMs + value * 1000L
     }
 
     /** Fetch the BLE auth secret for a vehicle, keyed by its BLE MAC. */
@@ -124,7 +182,7 @@ internal object NiuCloudClient {
         for (m in candidates) {
             try {
                 val body = request(
-                    "$BLE_SECRET_URL?mac=${enc(m)}&_=${System.currentTimeMillis() % 100000}",
+                    "${region.apiHost}v5/device/bluetooth_secret?mac=${enc(m)}&_=${System.currentTimeMillis() % 100000}",
                     method = "GET",
                     contentType = "application/json",
                     headers = mapOf("token" to token, "X-No-Encrypt" to "1"),
@@ -140,7 +198,7 @@ internal object NiuCloudClient {
     /** Fallback: fetch by vehicle SN (v5/ble/bleinfo). */
     fun fetchBleSecretBySn(token: String, sn: String): Result<BleSecret> = runCatching {
         val body = request(
-            "$BLEINFO_URL?sn=${enc(sn)}&_=${System.currentTimeMillis() % 100000}",
+            "${region.apiHost}v5/ble/bleinfo?sn=${enc(sn)}&_=${System.currentTimeMillis() % 100000}",
             method = "GET",
             contentType = "application/json",
             headers = mapOf("token" to token, "X-No-Encrypt" to "1"),
@@ -154,12 +212,23 @@ internal object NiuCloudClient {
         fun label(): String = if (model.isBlank() || name == model) name else "$name · $model"
     }
 
+    data class VehicleDetail(
+        val panel: String?,
+        val features: Map<String, Boolean>,
+        val deviceVersion: String?,
+    )
+
     /** Key + which bound vehicle (and its panel size) the connected MAC maps to. */
-    data class VehicleMatch(val secret: BleSecret, val vehicle: BoundVehicle?, val panel: String?)
+    data class VehicleMatch(
+        val secret: BleSecret,
+        val vehicle: BoundVehicle?,
+        val panel: String?,
+        val features: Map<String, Boolean> = emptyMap(),
+    )
 
     fun fetchBoundVehicles(token: String): Result<List<BoundVehicle>> = runCatching {
         val body = request(
-            API_HOST + "v5/scooter/list?_=" + (System.currentTimeMillis() % 100000),
+            region.apiHost + "v5/scooter/list?_=" + (System.currentTimeMillis() % 100000),
             method = "GET",
             contentType = "application/json",
             headers = mapOf("token" to token, "X-No-Encrypt" to "1"),
@@ -181,13 +250,23 @@ internal object NiuCloudClient {
     }
 
     fun fetchVehiclePanel(token: String, sn: String): Result<String?> = runCatching {
+        fetchVehicleDetail(token, sn).map { it.panel }.getOrThrow()
+    }
+
+    /** Read a vehicle's panel size and projection capability flags in one call. */
+    fun fetchVehicleDetail(token: String, sn: String): Result<VehicleDetail> = runCatching {
         val body = request(
-            API_HOST + "v5/scooter/detail/" + enc(sn),
+            region.apiHost + "v5/scooter/detail/" + enc(sn),
             method = "GET",
             contentType = "application/json",
             headers = mapOf("token" to token, "X-No-Encrypt" to "1"),
         )
-        findScreenResolution(JSONObject(body))
+        val root = JSONObject(body)
+        VehicleDetail(
+            panel = findScreenResolution(root),
+            features = parseProjectionFeatures(root),
+            deviceVersion = findString(root, "device_version") ?: findString(root, "deviceVersion"),
+        )
     }
 
     /**
@@ -199,19 +278,92 @@ internal object NiuCloudClient {
         var secret: BleSecret? = fetchBleSecretByMac(token, mac).getOrNull()
         var vehicle: BoundVehicle? = null
         var panel: String? = null
+        var features: Map<String, Boolean> = emptyMap()
         val bound = fetchBoundVehicles(token).getOrNull().orEmpty()
         for (candidate in bound) {
             val bySn = fetchBleSecretBySn(token, candidate.sn).getOrNull() ?: continue
             val snMac = normalizeMac(bySn.mac.orEmpty())
             if (snMac.isNotEmpty() && snMac == target) {
                 vehicle = candidate
-                panel = fetchVehiclePanel(token, candidate.sn).getOrNull()
+                fetchVehicleDetail(token, candidate.sn).getOrNull()?.let { detail ->
+                    panel = detail.panel
+                    features = detail.features
+                }
                 if (secret == null) secret = bySn
                 break
             }
         }
         val finalSecret = secret ?: throw IllegalStateException("云端未返回该车密钥")
-        VehicleMatch(finalSecret, vehicle, panel)
+        VehicleMatch(finalSecret, vehicle, panel, features)
+    }
+
+    private val featureTypes = mapOf(
+        "16" to "cast_navigation",
+        "17" to "wifi_navigation",
+        "18" to "bluetooth_pic_navigation",
+        "52" to "sup_conf_network",
+        "54" to "p2p_navigation",
+    )
+
+    private val featureNames = setOf(
+        "cast_navigation",
+        "wifi_navigation",
+        "bluetooth_pic_navigation",
+        "bluetooth_navigation",
+        "p2p_navigation",
+        "sup_conf_network",
+        "dashboard_ble",
+    )
+
+    /**
+     * Parse both shapes seen in the wild:
+     *   "features": [{"featureName":"wifi_navigation","isSupport":true}, ...]
+     *   "featureDic": {"17":{"isSupport":"1"}, ...}
+     * Conflicting duplicate values are removed instead of guessed.
+     */
+    internal fun parseProjectionFeatures(root: JSONObject): Map<String, Boolean> {
+        val holder = findObjectWith(root, setOf("features", "featureDic", "feature_dic")) ?: root
+        val flags = mutableMapOf<String, Boolean>()
+        val conflicts = mutableSetOf<String>()
+
+        fun supported(row: JSONObject): Boolean? = when (
+            (row.opt("isSupport") ?: row.opt("is_support"))?.toString()?.lowercase()
+        ) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> null
+        }
+
+        fun ingest(row: JSONObject, id: String? = null) {
+            val names = listOfNotNull(
+                firstNonBlank(row, "featureName", "feature_name")?.takeIf { it in featureNames },
+                featureTypes[firstNonBlank(row, "featureType", "feature_type").orEmpty()],
+                id?.let { featureTypes[it] },
+            ).distinct()
+            if (names.size != 1) {
+                conflicts.addAll(names)
+                return
+            }
+            val value = supported(row) ?: return
+            val key = names.single()
+            if (flags.put(key, value)?.let { it != value } == true) conflicts += key
+        }
+
+        holder.optJSONArray("features")?.let { rows ->
+            for (index in 0 until rows.length()) rows.optJSONObject(index)?.let { ingest(it) }
+        }
+        val dictionary = holder.optJSONObject("featureDic") ?: holder.optJSONObject("feature_dic")
+        if (dictionary != null) {
+            for (id in featureTypes.keys) dictionary.optJSONObject(id)?.let { ingest(it, id) }
+            for (id in dictionary.keys()) {
+                if (id in featureTypes) continue
+                val row = dictionary.optJSONObject(id) ?: continue
+                if (firstNonBlank(row, "featureName", "feature_name") == "dashboard_ble") {
+                    ingest(row)
+                }
+            }
+        }
+        return flags - conflicts
     }
 
     private fun normalizeMac(value: String): String =

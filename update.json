@@ -1,11 +1,11 @@
 {
-  "versionName": "0.6.19",
-  "versionCode": 38,
+  "versionName": "0.6.20",
+  "versionCode": 39,
   "minSdk": 26,
   "apkName": "carwithin-xniu-latest.apk",
-  "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.19/carwithin-xniu-latest.apk",
-  "sha256": "74042d40a9cdb82a47c889602af52bbcc826fe002ccac55101072e531c1aa2d3",
-  "size": 18310042,
-  "releaseTag": "android-v0.6.19",
-  "notes": "0.6.19：静止去重+每5s补IDR；解码积压复位等下一个IDR；TCP写入阻塞>3s判定发送积压/停滞并重连；含 0.6.18 热点被停自动重建。参数保持 800×336/15/1M。"
+  "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.20/carwithin-xniu-latest.apk",
+  "sha256": "7fd8d5356317f56b1a6abd8c8dedf7ce9b0e3a71b534c88bee474d127500ca3a",
+  "size": 19428290,
+  "releaseTag": "android-v0.6.20",
+  "notes": "0.6.20：登录后自动读取小牛账号车辆并按 FX/NX/NXT 车型过滤；读取云端 features 判断 Wi-Fi/蓝牙投屏，蓝牙图片/蓝牙导航车型直接禁用，字段缺失 fail-closed；修正 800×480/800×336 映射；默认 30fps/4Mbps，设置可切高清 60fps/6Mbps；新增大帧保护、3秒主动心跳、国内/海外登录回退、token过期刷新；诊断报告加入车辆/能力字段。"
 }
