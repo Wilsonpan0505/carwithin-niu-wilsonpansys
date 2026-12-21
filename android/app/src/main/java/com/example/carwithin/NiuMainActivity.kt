@@ -1151,23 +1151,25 @@ class NiuMainActivity : ComponentActivity() {
                         Text("推荐“自动”：优先原生 800×336，CarWith 不接受时依次回退。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { service?.setNiuHighQuality(false) },
-                                enabled = state.niuHighQuality,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) { Text("均衡 30fps/4Mbps") }
-                            OutlinedButton(
-                                onClick = { service?.setNiuHighQuality(true) },
-                                enabled = !state.niuHighQuality,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) { Text("高清 60fps/6Mbps") }
+                        if (state.model in NiuVehiclePolicy.supportedModels) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { service?.setNiuHighQuality(false) },
+                                    enabled = state.niuHighQuality,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) { Text("均衡 30fps/4Mbps") }
+                                OutlinedButton(
+                                    onClick = { service?.setNiuHighQuality(true) },
+                                    enabled = !state.niuHighQuality,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) { Text("高清 60fps/6Mbps") }
+                            }
+                            Text("先试均衡档；画面稳定再切高清。高清档会自动启用大帧保护，弱网时仍建议回均衡。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("先试均衡档；画面稳定再切高清。高清档会自动启用大帧保护，弱网时仍建议回均衡。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(
                             onClick = { service?.setCarLifeMediaAudio(!state.carLifeMediaAudio) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

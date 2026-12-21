@@ -4,8 +4,8 @@
   "minSdk": 26,
   "apkName": "carwithin-xniu-latest.apk",
   "apkUrl": "https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases/download/android-v0.6.20/carwithin-xniu-latest.apk",
-  "sha256": "7fd8d5356317f56b1a6abd8c8dedf7ce9b0e3a71b534c88bee474d127500ca3a",
-  "size": 19428290,
+  "sha256": "e807807de5d9c4f2c780a6c19a02b08af62ca3606df7d150611adc8fb2948fee",
+  "size": 19428515,
   "releaseTag": "android-v0.6.20",
   "notes": "0.6.20：登录后自动读取小牛账号车辆并按 FX/NX/NXT 车型过滤；读取云端 features 判断 Wi-Fi/蓝牙投屏，蓝牙图片/蓝牙导航车型直接禁用，字段缺失 fail-closed；修正 800×480/800×336 映射；默认 30fps/4Mbps，设置可切高清 60fps/6Mbps；新增大帧保护、3秒主动心跳、国内/海外登录回退、token过期刷新；诊断报告加入车辆/能力字段。"
 }
