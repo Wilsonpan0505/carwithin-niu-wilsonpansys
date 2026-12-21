@@ -9,6 +9,7 @@
 ## 下载
 
 - 下载页：https://wilsonpan0505.github.io/carwithin-niu-wilsonpansys/
+- 国内高速下载：[Gitee 发行版](https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases)
 - 最新 APK：见 [Releases](https://github.com/Wilsonpan0505/carwithin-niu-wilsonpansys/releases)
 - 支持 Android 8.0+
 
