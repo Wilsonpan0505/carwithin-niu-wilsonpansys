@@ -111,6 +111,49 @@ class NiuVehicleCapabilityTest {
     }
 
     @Test
+    fun wifiTrueWinsOverP2PAndBluetoothPic() {
+        for (extra in listOf(
+            mapOf("p2p_navigation" to true),
+            mapOf("bluetooth_pic_navigation" to true),
+            mapOf("p2p_navigation" to true, "bluetooth_pic_navigation" to true),
+        )) {
+            val features = mapOf("wifi_navigation" to true) + extra
+            val option = NiuVehicleOption(
+                sn = "WIN",
+                name = "任意名称",
+                sku = "任意车型",
+                panel = "800x480",
+                features = features,
+                model = InstrumentModel.NIU_FXPRO,
+                kind = NiuVehiclePolicy.classify(features),
+            )
+            assertEquals(NiuProjectionKind.PHONE_WIFI, option.kind)
+            assertTrue(option.supported)
+            assertNull(NiuVehiclePolicy.preflightMessage(option))
+        }
+    }
+
+    @Test
+    fun wifiFalseWithP2POrBluetoothPicIsBlocked() {
+        for (flags in listOf(
+            mapOf("wifi_navigation" to false, "p2p_navigation" to true),
+            mapOf("wifi_navigation" to false, "bluetooth_pic_navigation" to true),
+        )) {
+            val option = NiuVehicleOption(
+                sn = "BLOCK",
+                name = "任意名称",
+                sku = "任意车型",
+                panel = null,
+                features = flags,
+                model = null,
+                kind = NiuVehiclePolicy.classify(flags),
+            )
+            assertFalse(option.supported)
+            assertTrue(NiuVehiclePolicy.preflightMessage(option)!!.contains("不可用于此软件"))
+        }
+    }
+
+    @Test
     fun parserHandlesFeaturesAndFeatureDictionary() {
         val features = NiuCloudClient.parseProjectionFeatures(JSONObject("""
             {

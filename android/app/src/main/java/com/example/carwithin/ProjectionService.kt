@@ -192,7 +192,7 @@ internal data class ProjectionState(
     /** When false, CarLife media audio is not replayed; navigation prompts still play. */
     val carLifeMediaAudio: Boolean = true,
     /** Force CarLife sounds out of the phone speaker instead of the routed Bluetooth device. */
-    val carLifeSpeakerOutput: Boolean = true,
+    val carLifeSpeakerOutput: Boolean = false,
     /** After the instrument is held, auto-open CarLife so it replaces the standby without a tap. */
     val autoEnterCarLife: Boolean = true,
     /** Video frame trailer CRC (true) or 00 00 (false) — a firmware dialect switch. */
@@ -474,7 +474,7 @@ class ProjectionService : Service() {
         mutableState.update {
             it.copy(fps = settings.getInt("fps", DEFAULT_CARLIFE_FPS).takeIf { fps -> fps in carLifeFrameRates } ?: DEFAULT_CARLIFE_FPS,
                 carLifeMediaAudio = settings.getBoolean("carlife_media_audio", true),
-                carLifeSpeakerOutput = settings.getBoolean("carlife_speaker_output", true),
+                carLifeSpeakerOutput = settings.getBoolean("carlife_speaker_output", false),
                 autoEnterCarLife = settings.getBoolean("auto_enter_carlife", true),
                 niuVideoCrc = settings.getBoolean("niu_video_crc", true),
                 niuQualityTier = NiuQualityTier.fromStored(
@@ -2700,8 +2700,13 @@ class ProjectionService : Service() {
             android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
             android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
         )
-        return outputs.firstOrNull { it.type in externalTypes }
-            ?: outputs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        val external = outputs.filter { it.type in externalTypes }
+        // With multiple devices, respect the system's chosen route instead of guessing.
+        return if (external.isEmpty()) {
+            outputs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        } else {
+            external.singleOrNull()
+        }
     }
 
     /** Built-in speaker device, used to force audio off a silent Bluetooth route. */
@@ -2720,18 +2725,44 @@ class ProjectionService : Service() {
                                        val outputWidth: Int,
                                        val outputHeight: Int) : CarLifeLink.Callback, H264Decoder.Listener {
         val browserAudio = if (wifiSound) BrowserAudioFeed() else null
-        // CarWith/Vivo capture the source mix. Exclude our replay from that capture,
-        // but deliberately do not pin AudioTrack to a device: Android must be free
-        // to follow the user's Bluetooth/A2DP route after casting starts.
-        private val excludeAudioCapture = host == LocalCarLifeHost.XIAOMI || host == LocalCarLifeHost.VIVO_JOVI
+        // CarWith routes USAGE_MEDIA to a privileged loopback mix even when capture
+        // is disabled. Its navigation usage stays in the media volume group without
+        // feeding the replay back into the captured mix.
+        private val xiaomi = host == LocalCarLifeHost.XIAOMI
+        private val physicalOutput: (() -> android.media.AudioDeviceInfo?)? = {
+            if (state.value.carLifeSpeakerOutput) {
+                builtinSpeakerOutput()
+            } else if (host == LocalCarLifeHost.VIVO_JOVI || host == LocalCarLifeHost.OPPO) {
+                carWithPhysicalOutput()
+            } else {
+                null
+            }
+        }
+        private val excludeFromCapture = xiaomi || physicalOutput != null
         private val mediaAudio = CarLifeAudio(
-            browserAudio, navigation = false, excludeFromCapture = excludeAudioCapture,
-            physicalOutput = { if (state.value.carLifeSpeakerOutput) builtinSpeakerOutput() else null },
+            browserAudio, navigation = false, excludeFromCapture = excludeFromCapture,
+            physicalOutput = physicalOutput,
+            phoneUsage = if (xiaomi) android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+                else android.media.AudioAttributes.USAGE_MEDIA,
         )
         private val navigationAudio = CarLifeAudio(
-            null, navigation = true, excludeFromCapture = excludeAudioCapture,
-            physicalOutput = { if (state.value.carLifeSpeakerOutput) builtinSpeakerOutput() else null },
+            null, navigation = true, excludeFromCapture = excludeFromCapture,
+            physicalOutput = physicalOutput,
         )
+        private val devices = object : android.media.AudioDeviceCallback() {
+            private fun refresh() {
+                if (source !== this@CarLifeSession || closed) return
+                mediaAudio.refreshRoute()
+                navigationAudio.refreshRoute()
+            }
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) = refresh()
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) = refresh()
+        }
+        private val routing = if (physicalOutput == null) null else runCatching {
+            getSystemService(android.media.AudioManager::class.java).also {
+                it.registerAudioDeviceCallback(devices, main)
+            }
+        }.getOrNull()
         private var loggedMediaAudio = false
         private var loggedNavAudio = false
 
@@ -2758,11 +2789,11 @@ class ProjectionService : Service() {
 
         override fun onAudioStopped(navigation: Boolean, pause: Boolean) {
             val audio = if (navigation) navigationAudio else mediaAudio
-            if (!navigation && !state.value.carLifeMediaAudio) {
-                audio.reset()
-                return
+            when {
+                pause -> audio.pause()
+                navigation -> audio.endPrompt()
+                else -> audio.reset()
             }
-            if (pause) audio.pause() else audio.reset()
         }
         val link = CarLifeLink(this, requestedWidth, requestedHeight, fps).apply {
             // Xiaomi CarWith announces 4.1 and keeps the media channels closed until the version
