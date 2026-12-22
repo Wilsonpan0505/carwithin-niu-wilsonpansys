@@ -1749,6 +1749,18 @@ class ProjectionService : Service() {
         record("CarLife 声音输出：${if (enabled) "手机外放" else "跟随蓝牙/系统"}")
     }
 
+    /** One-tap equivalent of the "media output off then on" workaround: drop the
+     *  current AudioTrack so the next frames rebuild it and re-apply the route. */
+    internal fun restartCarLifeAudio() {
+        val active = source
+        if (active == null) {
+            record("重连音频：当前没有 CarLife 会话")
+            return
+        }
+        active.restartAudio()
+        record("重连音频：已丢弃当前音轨，下一帧按当前输出重建")
+    }
+
     internal fun setAutoEnterCarLife(enabled: Boolean) {
         settings.edit().putBoolean("auto_enter_carlife", enabled).apply()
         mutableState.update { it.copy(autoEnterCarLife = enabled) }
@@ -2925,6 +2937,13 @@ class ProjectionService : Service() {
 
         fun applySpeakerOutput(enabled: Boolean) {
             // Drop any live tracks so they rebuild with the new preferred output device.
+            mediaAudio.pause()
+            navigationAudio.pause()
+        }
+
+        fun restartAudio() {
+            // Drop the live tracks without touching the negotiated format; the next
+            // PCM/AAC frame rebuilds the AudioTrack and re-applies the output route.
             mediaAudio.pause()
             navigationAudio.pause()
         }

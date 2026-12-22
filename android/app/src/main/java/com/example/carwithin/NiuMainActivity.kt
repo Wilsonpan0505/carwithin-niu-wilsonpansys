@@ -1274,6 +1274,14 @@ class NiuMainActivity : ComponentActivity() {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(
+                            onClick = { service?.restartCarLifeAudio() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("重连音频（没声音时点一下）") }
+                        Text("等于把“媒体声音”关一下再开，按当前输出重建音轨。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(
                             onClick = { service?.setAutoEnterCarLife(!state.autoEnterCarLife) },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp),

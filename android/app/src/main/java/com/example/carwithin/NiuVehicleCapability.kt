@@ -44,8 +44,12 @@ internal data class NiuVehicleOption(
     val phoneHotspotAllowed: Boolean
         get() = kind == NiuProjectionKind.PHONE_WIFI
 
+    /** U3 Pro 2026：P2P（手机去连仪表热点），走 App 内置的车机热点连接流程。 */
+    val p2pDashboard: Boolean
+        get() = kind == NiuProjectionKind.WIFI_DIRECT && model == InstrumentModel.NIU_U3_PRO_2026
+
     val supported: Boolean
-        get() = phoneHotspotAllowed
+        get() = phoneHotspotAllowed || p2pDashboard
 
     val displayName: String
         get() = sku.ifBlank { name }
@@ -58,7 +62,8 @@ internal data class NiuVehicleOption(
 
     val statusLabel: String
         get() = when {
-            supported -> "手机 Wi-Fi · 可投屏（FX Pro 800×336）"
+            phoneHotspotAllowed -> "手机 Wi-Fi · 可投屏（FX Pro 800×336）"
+            p2pDashboard -> "仪表 Wi-Fi（P2P）· 可投屏（480×192）"
             kind == NiuProjectionKind.BLUETOOTH_IMAGE -> "蓝牙图片（PIC）· 该车型不可用"
             kind == NiuProjectionKind.BLUETOOTH_TEXT -> "Bluetooth 蓝牙导航 · 该车型不可用"
             kind == NiuProjectionKind.WIFI_DIRECT -> "Wi-Fi Direct（P2P）· 该车型不可用"
@@ -105,8 +110,11 @@ internal object NiuVehiclePolicy {
         val bluetoothImage = features["bluetooth_pic_navigation"] == true
         val bluetoothText = features["bluetooth_navigation"] == true
         return when {
-            wifi -> NiuProjectionKind.PHONE_WIFI
+            // 1) P2P（手机连仪表热点）最优先，绝不按 FX Pro 手机热点流程处理。
             p2p -> NiuProjectionKind.WIFI_DIRECT
+            // 2) wifi=true 且非 P2P → FX Pro 同款手机热点流程。
+            wifi -> NiuProjectionKind.PHONE_WIFI
+            // 3) P2P、wifi 都为 false 的蓝牙方式 → 不支持。
             bluetoothImage -> NiuProjectionKind.BLUETOOTH_IMAGE
             bluetoothText -> NiuProjectionKind.BLUETOOTH_TEXT
             else -> NiuProjectionKind.UNKNOWN
@@ -135,7 +143,7 @@ internal object NiuVehiclePolicy {
             option.kind == NiuProjectionKind.BLUETOOTH_TEXT ->
                 "该车型不可用于此软件（检测到 Bluetooth 蓝牙导航）。"
             option.kind == NiuProjectionKind.WIFI_DIRECT ->
-                "该车型不可用于此软件（检测到 Wi-Fi Direct / P2P）。"
+                "该车型不可用于此软件（P2P 直连，目前仅支持 U3 Pro 的仪表热点方式）。"
             else -> "该车型不可用于此软件（未识别到 wifi_navigation=true）。"
         }
     }

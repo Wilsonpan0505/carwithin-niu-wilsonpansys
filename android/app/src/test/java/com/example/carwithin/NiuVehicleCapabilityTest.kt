@@ -111,26 +111,30 @@ class NiuVehicleCapabilityTest {
     }
 
     @Test
-    fun wifiTrueWinsOverP2PAndBluetoothPic() {
-        for (extra in listOf(
-            mapOf("p2p_navigation" to true),
-            mapOf("bluetooth_pic_navigation" to true),
-            mapOf("p2p_navigation" to true, "bluetooth_pic_navigation" to true),
-        )) {
-            val features = mapOf("wifi_navigation" to true) + extra
-            val option = NiuVehicleOption(
-                sn = "WIN",
-                name = "任意名称",
-                sku = "任意车型",
-                panel = "800x480",
-                features = features,
-                model = InstrumentModel.NIU_FXPRO,
-                kind = NiuVehiclePolicy.classify(features),
-            )
-            assertEquals(NiuProjectionKind.PHONE_WIFI, option.kind)
-            assertTrue(option.supported)
-            assertNull(NiuVehiclePolicy.preflightMessage(option))
-        }
+    fun p2pTakesPriorityAndIsNeverFlownAsFxPro() {
+        // 规则1/2：p2p=true 一律判为 P2P，绝不当 FX Pro 手机热点流程。
+        val p2pOnly = mapOf("wifi_navigation" to true, "p2p_navigation" to true)
+        assertEquals(NiuProjectionKind.WIFI_DIRECT, NiuVehiclePolicy.classify(p2pOnly))
+        // 未知 P2P 车型（model 不是 U3）：判 P2P，不可用，不会被误当成 FX Pro。
+        val unknown = NiuVehicleOption(
+            sn = "P2P", name = "任意名称", sku = "任意车型", panel = "800x480",
+            features = p2pOnly, model = InstrumentModel.NIU_FXPRO,
+            kind = NiuVehiclePolicy.classify(p2pOnly),
+        )
+        assertFalse(unknown.supported)
+        assertTrue(NiuVehiclePolicy.preflightMessage(unknown)!!.contains("P2P"))
+        // U3 Pro 是 P2P（手机连仪表热点）：走内置车机热点流程，算可用。
+        val u3 = NiuVehicleOption(
+            sn = "U3", name = "我的 U3", sku = "U3 Pro 2026", panel = "480x192",
+            features = p2pOnly, model = InstrumentModel.NIU_U3_PRO_2026,
+            kind = NiuVehiclePolicy.classify(p2pOnly),
+        )
+        assertTrue(u3.supported)
+        assertTrue(u3.statusLabel.contains("P2P"))
+        assertNull(NiuVehiclePolicy.preflightMessage(u3))
+        // 规则3：wifi=true 且 p2p=false（即使带蓝牙图片提示）仍是 FX Pro 手机热点。
+        val fx = mapOf("wifi_navigation" to true, "p2p_navigation" to false, "bluetooth_pic_navigation" to true)
+        assertEquals(NiuProjectionKind.PHONE_WIFI, NiuVehiclePolicy.classify(fx))
     }
 
     @Test

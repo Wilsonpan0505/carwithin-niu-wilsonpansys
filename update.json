@@ -1,11 +1,11 @@
 {
-  "versionName": "0.6.24",
-  "versionCode": 43,
+  "versionName": "0.6.25",
+  "versionCode": 44,
   "minSdk": 26,
-  "apkName": "CarWithinXNIU-0.6.24-debug.apk",
-  "apkUrl": "https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases/download/v0.6.24/CarWithinXNIU-0.6.24-debug.apk",
-  "sha256": "528d63a88f481ca7ab16cda47727da41c1fad6b0415509f21e2b2a62d2eee16c",
+  "apkName": "CarWithinXNIU-0.6.25-debug.apk",
+  "apkUrl": "https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases/download/v0.6.25/CarWithinXNIU-0.6.25-debug.apk",
+  "sha256": "823cd06498562f4d7837ad3007965d2d17d7e894e0066abdc35559d8db3149df",
   "size": 18359194,
-  "releaseTag": "v0.6.24",
-  "notes": "0.6.24：重点修声音。移植参考实现：Xiaomi CarWith 媒体音改用导航音频组避开采集回路；Vivo/OPPO 跟随实际外部音频输出；蓝牙/耳机插拔后自动刷新 AudioTrack 路由。默认声音跟随蓝牙/系统（不再强制手机外放），可手动切手机外放。默认 15fps/1Mbps，下载走 Gitee 国内版。"
+  "releaseTag": "v0.6.25",
+  "notes": "0.6.25：①车型判定按新规则：p2p_navigation=true 优先判为 P2P，不再误用 FX Pro 手机热点；U3 Pro 走仪表热点 DIRECT-NIU（480×192），其余未知 P2P 车型标记不可用；wifi=true 且 p2p=false 仍是 FX Pro 800×336；p2p、wifi 都为 false 的纯蓝牙车型明确提示不支持。②声音：新增「重连音频（没声音点一下）」，等于把媒体输出关一下再开，按当前路由重建音轨。默认 15fps/1Mbps，下载走 Gitee 国内版。"
 }
