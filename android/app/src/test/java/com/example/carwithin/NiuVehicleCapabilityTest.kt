@@ -13,6 +13,7 @@ class NiuVehicleCapabilityTest {
         assertEquals(InstrumentModel.NIU_FXPRO, NiuVehiclePolicy.modelForSku("FX 顶配版 电光蓝"))
         assertEquals(InstrumentModel.NIU_FXPRO, NiuVehiclePolicy.modelForSku("小牛 FX Pro 2025"))
         assertEquals(InstrumentModel.NIU_NX_PRO_2025, NiuVehiclePolicy.modelForSku("NX Pro 2025"))
+        assertEquals(InstrumentModel.NIU_NX_PRO_2025, NiuVehiclePolicy.modelForSku("NX Pro 2025 5寸"))
         assertEquals(InstrumentModel.NIU_NXT_ULTRA_2025, NiuVehiclePolicy.modelForSku("NXT 大师版 2025"))
         assertNull(NiuVehiclePolicy.modelForSku("U MAX 动力版"))
     }
@@ -75,6 +76,22 @@ class NiuVehicleCapabilityTest {
         )
         assertFalse(option.supported)
         assertTrue(NiuVehiclePolicy.preflightMessage(option)!!.contains("蓝牙图片"))
+    }
+
+    @Test
+    fun phoneHotspotDoesNotRequireSupConfNetwork() {
+        val features = mapOf("wifi_navigation" to true, "p2p_navigation" to false)
+        val option = NiuVehicleOption(
+            sn = "NXPRO",
+            name = "我的 NX",
+            sku = "NX Pro 2025 5寸",
+            panel = "800x480",
+            features = features,
+            model = InstrumentModel.NIU_NX_PRO_2025,
+            kind = NiuVehiclePolicy.classify(features),
+        )
+        assertTrue(option.supported)
+        assertNull(NiuVehiclePolicy.preflightMessage(option))
     }
 
     @Test

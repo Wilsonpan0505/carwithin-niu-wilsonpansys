@@ -840,7 +840,9 @@ class ProjectionService : Service() {
                 val current = state.value.niuSelectedVehicle
                     ?: options.firstOrNull { it.sn == savedSn }
                 val selected = if (boundResult.isFailure) null
-                    else current?.let { old -> options.firstOrNull { it.sn == old.sn } } ?: preferred
+                    else current?.let { old -> options.firstOrNull { it.sn == old.sn } }
+                        ?: preferred
+                        ?: options.singleOrNull()
                 mutableState.update {
                     it.copy(
                         niuCloudBusy = false,
@@ -851,7 +853,7 @@ class ProjectionService : Service() {
                         niuVehicleStatus = when {
                             boundResult.isFailure -> "车辆列表读取失败：" + (boundResult.exceptionOrNull()?.message ?: "网络错误")
                             options.isEmpty() -> "账号名下没有读到车辆"
-                            else -> "已读取 ${options.size} 台车；只显示本版支持的 Wi-Fi 车型"
+                            else -> "已读取 ${options.size} 台车；点车型可查看投屏方式"
                         },
                         niuLoginMsg = when {
                             boundResult.isFailure -> "车辆列表读取失败，请检查网络后重试"

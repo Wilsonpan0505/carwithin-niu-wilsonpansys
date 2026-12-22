@@ -42,8 +42,7 @@ internal data class NiuVehicleOption(
     val imageUrl: String? = null,
 ) {
     val phoneHotspotAllowed: Boolean
-        get() = model != null && kind == NiuProjectionKind.PHONE_WIFI &&
-            features.containsKey("sup_conf_network")
+        get() = model != null && kind == NiuProjectionKind.PHONE_WIFI
 
     val supported: Boolean
         get() = phoneHotspotAllowed && model in NiuVehiclePolicy.supportedModels
@@ -89,16 +88,16 @@ internal object NiuVehiclePolicy {
             .removePrefix("小牛")
         if (sku.isEmpty()) return null
         return when {
-            sku.matches(Regex("FX(2025款?)?(顶配版|PRO)(2025款?)?(?![A-Z0-9]).*")) ->
+            sku.matches(Regex("FX(?:2025款?)?(?:顶配版|PRO)(?:2025款?)?(?:5寸|5英寸|5寸屏)?(?![A-Z0-9]).*")) ->
                 InstrumentModel.NIU_FXPRO
-            sku.matches(Regex("NX(2025款?PRO|PRO2025款?)(?![A-Z0-9]).*")) ->
+            sku.matches(Regex("NX(?:2025款?)?PRO(?:2025款?)?(?:5寸|5英寸|5寸屏)?(?![A-Z0-9]).*")) ->
                 InstrumentModel.NIU_NX_PRO_2025
-            sku.matches(Regex("NXT(2025款?)?(ULTRA|大师版?)(2025款?)?(?![A-Z0-9]).*")) ->
+            sku.matches(Regex("NXT(?:2025款?)?(?:ULTRA|大师版?)(?:2025款?)?(?:5寸|5英寸|5寸屏)?(?![A-Z0-9]).*")) ->
                 InstrumentModel.NIU_NXT_ULTRA_2025
             // FXT Ultra 与 FX Pro 共用 800×336 手机热点方案；本版先用 FX Pro 参数。
-            sku.matches(Regex("FXT(2025款?)?ULTRA(2025款?)?(?![A-Z0-9]).*")) ->
+            sku.matches(Regex("FXT(?:2025款?)?ULTRA(?:2025款?)?(?:5寸|5英寸|5寸屏)?(?![A-Z0-9]).*")) ->
                 InstrumentModel.NIU_FXPRO
-            sku.matches(Regex("U3(2026款?)?PRO(2026款?)?(?![A-Z0-9]).*")) ->
+            sku.matches(Regex("U3(?:2026款?)?PRO(?:2026款?)?(?:4\\.3寸|4.3英寸)?(?![A-Z0-9]).*")) ->
                 InstrumentModel.NIU_U3_PRO_2026
             else -> null
         }
