@@ -4,7 +4,7 @@
   "minSdk": 26,
   "apkName": "CarWithinXNIU-0.6.23-debug.apk",
   "apkUrl": "https://gitee.com/wilsonpgx/carwithin-niu-wilsonpansys/releases/download/v0.6.23/CarWithinXNIU-0.6.23-debug.apk",
-  "sha256": "54545b2435101200245343c7169a0ee285e68e9381b673d8c6867d5516eb6747",
+  "sha256": "f68c78447108f9b68b99f5c038a76148b609ea31ab88fbd6c2e6c33225e368b7",
   "size": 18359194,
   "releaseTag": "v0.6.23",
   "notes": "0.6.23：修复 NX Pro 等车型被 sup_conf_network 误拦截（手机热点不依赖该字段）；放宽 NX Pro/FX/NXT/FXT 的 5寸 SKU 匹配；单台车即使未匹配也会显示真实车型和具体原因。默认仍为 15fps/1Mbps，可切 30/4、60/6。下载走 Gitee 国内发行版。"

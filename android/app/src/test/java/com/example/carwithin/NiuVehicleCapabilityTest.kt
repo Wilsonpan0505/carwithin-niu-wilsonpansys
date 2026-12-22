@@ -95,6 +95,22 @@ class NiuVehicleCapabilityTest {
     }
 
     @Test
+    fun wifiFlagWinsEvenWhenTheModelNameIsUnrecognized() {
+        val features = mapOf("wifi_navigation" to true, "p2p_navigation" to false)
+        val option = NiuVehicleOption(
+            sn = "UNKNOWN",
+            name = "未知车型",
+            sku = "某个自定义名称",
+            panel = "800x480",
+            features = features,
+            model = null,
+            kind = NiuVehiclePolicy.classify(features),
+        )
+        assertTrue(option.supported)
+        assertTrue(option.statusLabel.contains("FX Pro 800×336"))
+    }
+
+    @Test
     fun parserHandlesFeaturesAndFeatureDictionary() {
         val features = NiuCloudClient.parseProjectionFeatures(JSONObject("""
             {

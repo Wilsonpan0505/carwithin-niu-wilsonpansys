@@ -820,7 +820,9 @@ class ProjectionService : Service() {
             val options = bound.map { vehicle ->
                 val detail = NiuCloudClient.fetchVehicleDetail(token, vehicle.sn).getOrNull()
                 val features = detail?.features.orEmpty()
+                val kind = NiuVehiclePolicy.classify(features)
                 val model = NiuVehiclePolicy.modelForSku(vehicle.model)
+                    ?: InstrumentModel.NIU_FXPRO.takeIf { kind == NiuProjectionKind.PHONE_WIFI }
                 NiuVehicleOption(
                     sn = vehicle.sn,
                     name = vehicle.name,
@@ -828,7 +830,7 @@ class ProjectionService : Service() {
                     panel = detail?.panel,
                     features = features,
                     model = model,
-                    kind = NiuVehiclePolicy.classify(features),
+                    kind = kind,
                     deviceVersion = detail?.deviceVersion,
                     imageUrl = detail?.imageUrl ?: vehicle.imageUrl,
                 )
@@ -1429,7 +1431,9 @@ class ProjectionService : Service() {
                 resolved.onSuccess { match ->
                     val keys = match.secret.candidateKeys()
                     val label = match.vehicle?.label().orEmpty()
+                    val kind = NiuVehiclePolicy.classify(match.features)
                     val model = NiuVehiclePolicy.modelForSku(match.vehicle?.model)
+                        ?: InstrumentModel.NIU_FXPRO.takeIf { kind == NiuProjectionKind.PHONE_WIFI }
                     val option = match.vehicle?.let { vehicle ->
                         NiuVehicleOption(
                             sn = vehicle.sn,
@@ -1438,7 +1442,7 @@ class ProjectionService : Service() {
                             panel = match.panel,
                             features = match.features,
                             model = model,
-                            kind = NiuVehiclePolicy.classify(match.features),
+                            kind = kind,
                             imageUrl = match.imageUrl ?: match.vehicle?.imageUrl,
                         )
                     }

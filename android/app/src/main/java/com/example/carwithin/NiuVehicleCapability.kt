@@ -42,10 +42,10 @@ internal data class NiuVehicleOption(
     val imageUrl: String? = null,
 ) {
     val phoneHotspotAllowed: Boolean
-        get() = model != null && kind == NiuProjectionKind.PHONE_WIFI
+        get() = kind == NiuProjectionKind.PHONE_WIFI
 
     val supported: Boolean
-        get() = phoneHotspotAllowed && model in NiuVehiclePolicy.supportedModels
+        get() = phoneHotspotAllowed
 
     val displayName: String
         get() = sku.ifBlank { name }
@@ -58,15 +58,11 @@ internal data class NiuVehicleOption(
 
     val statusLabel: String
         get() = when {
-            supported -> "手机 Wi-Fi · 可投屏"
-            model == null && kind == NiuProjectionKind.PHONE_WIFI ->
-                "Wi-Fi 车型，未匹配到本版预设"
-            model != null && kind == NiuProjectionKind.PHONE_WIFI ->
-                "已识别 ${model.title}，本版暂未开放自动匹配"
-            kind == NiuProjectionKind.BLUETOOTH_IMAGE -> "仅蓝牙图片投屏 · 不支持"
-            kind == NiuProjectionKind.BLUETOOTH_TEXT -> "仅蓝牙导航提示 · 不支持"
-            kind == NiuProjectionKind.WIFI_DIRECT -> "Wi-Fi 直连 · 本版未适配"
-            else -> "投屏方式未知 · 已禁止"
+            supported -> "手机 Wi-Fi · 可投屏（FX Pro 800×336）"
+            kind == NiuProjectionKind.BLUETOOTH_IMAGE -> "蓝牙图片（PIC）· 该车型不可用"
+            kind == NiuProjectionKind.BLUETOOTH_TEXT -> "Bluetooth 蓝牙导航 · 该车型不可用"
+            kind == NiuProjectionKind.WIFI_DIRECT -> "Wi-Fi Direct（P2P）· 该车型不可用"
+            else -> "未识别到 WiFi 投屏 · 该车型不可用"
         }
 }
 
@@ -135,16 +131,12 @@ internal object NiuVehiclePolicy {
         if (option.supported) return null
         return when {
             option.kind == NiuProjectionKind.BLUETOOTH_IMAGE ->
-                "该车型只支持蓝牙图片投屏，本 App 不能使用蓝牙投屏，已停止。"
+                "该车型不可用于此软件（检测到蓝牙图片 PIC）。"
             option.kind == NiuProjectionKind.BLUETOOTH_TEXT ->
-                "该车型只支持蓝牙导航提示（不是 Wi-Fi 投屏），已停止。"
+                "该车型不可用于此软件（检测到 Bluetooth 蓝牙导航）。"
             option.kind == NiuProjectionKind.WIFI_DIRECT ->
-                "该车型是 Wi-Fi 直连车型，本版尚未适配这种连接方式。"
-            option.model == null && option.kind == NiuProjectionKind.PHONE_WIFI ->
-                "这辆车是 Wi-Fi 车型，但没匹配到本版的仪表预设，请把诊断日志发给我。"
-            option.model != null && option.kind == NiuProjectionKind.PHONE_WIFI ->
-                "已识别 ${option.model.title}，但本版暂未开放这种车型的自动匹配。"
-            else -> "云端没有返回明确的 Wi-Fi 投屏能力，按安全策略禁止连接。"
+                "该车型不可用于此软件（检测到 Wi-Fi Direct / P2P）。"
+            else -> "该车型不可用于此软件（未识别到 wifi_navigation=true）。"
         }
     }
 }
